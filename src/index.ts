@@ -48,10 +48,9 @@ const ENTITLEMENTS_BY_CODE: Record<string, Array<{ key: string; value: unknown }
   drive_storage_100: [{ key: 'drive.storage.extra_gb', value: 100 }],
 };
 
-const INTERVAL_DAYS: Record<string, number> = { month: 30, year: 365 };
 
 function providerOf(env: Env): string {
-  return (env.PROVIDER ?? (env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET ? 'razorpay' : 'mock')).toLowerCase();
+  return (env.PROVIDER ?? (env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET ? 'razorpay' : env.ENVIRONMENT === 'production' ? 'disabled' : 'mock')).toLowerCase();
 }
 
 interface EntitlementRow {
@@ -71,7 +70,7 @@ async function loadEntitlements(env: Env, userId: string): Promise<Record<string
   const out: Record<string, unknown> = {};
   const stamp = now();
   for (const row of results ?? []) {
-    if (row.expires_at !== null && row.expires_at !== undefined && row.expires_at < stamp) continue;
+    if (row.expires_at !== null && row.expires_at !== undefined && row.expires_at <= stamp) continue;
     try {
       out[row.key] = JSON.parse(row.value_json);
     } catch {
@@ -182,65 +181,59 @@ interface PriceRow {
   product_name: string;
 }
 
-async function loadPrice(env: Env, priceId: string): Promise<PriceRow | null> {
+async function loadPrice(env: Env, priceId: string, includeInactive = false): Promise<PriceRow | null> {
   return env.DB.prepare(
     `SELECT pr.id, pr.amount_paise, pr.currency, pr.interval,
             p.id AS product_id, p.code AS product_code, p.name AS product_name
        FROM prices pr JOIN products p ON p.id = pr.product_id
-      WHERE pr.id = ? AND pr.active = 1 AND p.active = 1`,
+      WHERE pr.id = ? AND (? = 1 OR (pr.active = 1 AND p.active = 1))`,
   )
-    .bind(priceId)
+    .bind(priceId, includeInactive ? 1 : 0)
     .first<PriceRow>();
 }
 
 /** Settles an order: records the payment, opens the subscription and grants entitlements. */
 async function settleOrder(env: Env, order: Record<string, unknown>, provider: string, providerPaymentId: string) {
   const stamp = now();
-  const price = await loadPrice(env, String(order.price_id));
+  const price = await loadPrice(env, String(order.price_id), true);
   if (!price) throw new Error('price_missing');
 
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'created'`)
-      .bind(stamp, order.id),
-    env.DB.prepare(
-      `INSERT OR IGNORE INTO payments (id, user_id, provider_payment_id, amount_paise, currency, status, created_at, raw_json)
-       VALUES (?, ?, ?, ?, ?, 'captured', ?, ?)`,
-    ).bind('pay_' + providerPaymentId, order.user_id, providerPaymentId, order.amount_paise,
-           order.currency, stamp, JSON.stringify({ provider, orderId: order.id })),
-  ]);
-
-  const days = INTERVAL_DAYS[price.interval] ?? null;
-  const periodEnd = days ? stamp + days * 86_400_000 : null;
-  const subId = 'sub_' + String(order.id).slice(4);
-
-  await env.DB.prepare(
-    `INSERT INTO subscriptions (id, user_id, product_id, price_id, provider_subscription_id, status, current_period_end, cancel_at_period_end, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'active', ?, 0, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET status = 'active', current_period_end = excluded.current_period_end, updated_at = excluded.updated_at`,
-  )
-    .bind(subId, order.user_id, price.product_id, price.id, `${provider}:${providerPaymentId}`, periodEnd, stamp, stamp)
-    .run();
-
   const grants = ENTITLEMENTS_BY_CODE[price.product_code] ?? [];
-  for (const grant of grants) {
-    await env.DB.prepare(
-      `INSERT INTO entitlements (user_id, key, value_json, source, expires_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, key) DO UPDATE SET value_json = excluded.value_json, source = excluded.source,
-         expires_at = excluded.expires_at, updated_at = excluded.updated_at`,
-    )
-      .bind(order.user_id, grant.key, JSON.stringify(grant.value), `order:${order.id}`, periodEnd, stamp)
-      .run();
-  }
+  const subId = 'sub_' + String(order.id).slice(4);
+  // Every statement runs in one D1 transaction. The order remains created until the
+  // final statement, making retries and concurrent settlement attempts no-ops.
+  const pending = `EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'created')`;
+  // Extend from the latest active subscription rather than truncating an existing
+  // purchase. SQLite's floor modifier clamps month ends (Jan 31 -> Feb 28/29).
+  const base = `MAX(?, COALESCE((SELECT MAX(current_period_end) FROM subscriptions
+    WHERE user_id = ? AND product_id = ? AND status = 'active'), ?))`;
+  const period = price.interval === 'once' ? 'NULL' :
+    `(unixepoch(datetime((${base}) / 1000, 'unixepoch', '+1 ${price.interval}', 'floor')) * 1000)`;
+  const periodArgs = price.interval === 'once' ? [] : [stamp, order.user_id, price.product_id, stamp];
+  const statements = [
+    env.DB.prepare(`INSERT INTO payments (id, user_id, provider_payment_id, amount_paise, currency, status, created_at, raw_json)
+      SELECT ?, ?, ?, ?, ?, 'captured', ?, ? WHERE ${pending}`)
+      .bind('pay_' + providerPaymentId, order.user_id, providerPaymentId, order.amount_paise, order.currency,
+        stamp, JSON.stringify({ provider, orderId: order.id }), order.id),
+    env.DB.prepare(`INSERT INTO subscriptions (id, user_id, product_id, price_id, provider_subscription_id, status, current_period_end, cancel_at_period_end, created_at, updated_at)
+      SELECT ?, ?, ?, ?, ?, 'active', ${period}, 0, ?, ? WHERE ${pending}`)
+      .bind(subId, order.user_id, price.product_id, price.id, `${provider}:${providerPaymentId}`,
+        ...periodArgs, stamp, stamp, order.id),
+    ...grants.map((grant) => env.DB.prepare(`INSERT INTO entitlements (user_id, key, value_json, source, expires_at, updated_at)
+      SELECT ?, ?, ?, ?, (SELECT current_period_end FROM subscriptions WHERE id = ?), ? WHERE ${pending}
+      ON CONFLICT(user_id, key) DO UPDATE SET value_json = excluded.value_json, source = excluded.source,
+        expires_at = CASE WHEN entitlements.expires_at IS NULL OR excluded.expires_at IS NULL THEN NULL
+          ELSE MAX(entitlements.expires_at, excluded.expires_at) END, updated_at = excluded.updated_at`)
+      .bind(order.user_id, grant.key, JSON.stringify(grant.value), `order:${order.id}`, subId, stamp, order.id)),
+    env.DB.prepare(`INSERT INTO audit_log (id, actor, action, target, meta, created_at)
+      SELECT ?, ?, ?, ?, ?, ? WHERE ${pending}`)
+      .bind('aud_' + providerPaymentId, `user:${order.user_id}`, 'order.paid', String(order.id),
+        JSON.stringify({ provider, product: price.product_code, entitlements: grants.map((g) => g.key) }), stamp, order.id),
+    env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND status = 'created'`).bind(stamp, order.id),
+  ];
+  const results = await env.DB.batch(statements);
+  return { subscriptionId: subId, alreadyPaid: !results[results.length - 1].meta.changes };
 
-  await env.DB.prepare(
-    `INSERT INTO audit_log (id, actor, action, target, meta, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-  )
-    .bind('aud_' + providerPaymentId, `user:${order.user_id}`, 'order.paid', String(order.id),
-          JSON.stringify({ provider, product: price.product_code, entitlements: grants.map((g) => g.key) }), stamp)
-    .run();
-
-  return { subscriptionId: subId, entitlements: grants.map((g) => g.key), periodEnd };
 }
 
 export default {
@@ -252,9 +245,10 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: JSON_HEADERS });
 
     if (path === '/api/health' || path === '/health') {
-      const probe = await env.DB.prepare('SELECT COUNT(*) AS n FROM products').all<{ n: number }>().catch(() => null);
+      let probe: D1Result<{ n: number }> | null = null;
+      try { if (env.DB) probe = await env.DB.prepare('SELECT COUNT(*) AS n FROM products').all<{ n: number }>(); } catch { /* unhealthy */ }
       return json({
-        ok: true,
+        ok: Boolean(probe),
         service: 'bansify-pay',
         environment: env.ENVIRONMENT,
         provider,
@@ -265,7 +259,7 @@ export default {
           razorpay: Boolean(env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET),
           webhookSecret: Boolean(env.RAZORPAY_WEBHOOK_SECRET),
         },
-      });
+      }, probe ? 200 : 503);
     }
 
     if (path === '/api/v1/products' && request.method === 'GET') return handleProducts(env);
@@ -289,16 +283,24 @@ export default {
       return json({ userId, subscriptions: await loadSubscriptions(env, userId) });
     }
 
+    if ((path === '/api/v1/checkout' || path === '/api/v1/mock/pay') && request.method === 'POST' &&
+        !/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
+      return json({ error: 'json_required' }, 415);
+    }
+
     if (path === '/api/v1/checkout' && request.method === 'POST') {
       const userId = await currentUserId(request, env);
       if (!userId) return json({ error: 'unauthenticated' }, 401);
 
       const body = (await request.json().catch(() => null)) as { priceId?: string } | null;
-      const priceId = body?.priceId?.trim();
+      const priceId = typeof body?.priceId === 'string' ? body.priceId.trim() : '';
       if (!priceId) return json({ error: 'price_required' }, 400);
 
       const price = await loadPrice(env, priceId);
       if (!price) return json({ error: 'unknown_price' }, 404);
+
+      if (provider !== 'mock') return json({ error: provider === 'razorpay' ? 'not_implemented' : 'provider_disabled', provider }, 503);
+      if (env.ENVIRONMENT === 'production') return json({ error: 'mock_disabled' }, 403);
 
       const id = orderId();
       await env.DB.prepare(
@@ -317,11 +319,6 @@ export default {
         product: { id: price.product_id, name: price.product_name, code: price.product_code },
       };
 
-      if (provider === 'razorpay') {
-        // Phase 3 wires the real provider order here; until then the keys are not installed.
-        return json({ error: 'not_implemented', provider, order: summary }, 501);
-      }
-
       // Test provider: the user is sent to our own checkout page, which calls /api/v1/mock/pay.
       const q = new URLSearchParams({
         order: id,
@@ -333,10 +330,10 @@ export default {
     }
 
     if (path === '/api/v1/mock/pay' && request.method === 'POST') {
-      if (provider !== 'mock') return json({ error: 'mock_disabled' }, 403);
+      if (provider !== 'mock' || env.ENVIRONMENT === 'production') return json({ error: 'mock_disabled' }, 403);
 
       const body = (await request.json().catch(() => null)) as { orderId?: string } | null;
-      const id = body?.orderId?.trim();
+      const id = typeof body?.orderId === 'string' ? body.orderId.trim() : '';
       if (!id) return json({ error: 'order_required' }, 400);
 
       const order = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first<Record<string, unknown>>();
@@ -354,11 +351,15 @@ export default {
         return json({ ok: true, alreadyPaid: true, orderId: id, entitlements: await loadEntitlements(env, String(order.user_id)) });
       }
 
+      if (order.status !== 'created') return json({ error: 'order_not_payable' }, 409);
+      if (order.provider !== 'mock') return json({ error: 'provider_mismatch' }, 409);
+
       const paymentId = 'mock_' + String(id).slice(4);
       const settled = await settleOrder(env, order, 'mock', paymentId);
       return json({
         ok: true,
         orderId: id,
+        alreadyPaid: settled.alreadyPaid,
         paymentId,
         testMode: true,
         subscriptionId: settled.subscriptionId,

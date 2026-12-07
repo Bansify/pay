@@ -64,9 +64,8 @@ failed lookup is a 401, never a silent anonymous answer.
 
 - **No card data.** Checkout (Phase 2) redirects to the provider's hosted page; we store only
   `provider_payment_id`, `provider_subscription_id` and `provider_customer_id`.
-- **Webhook first.** Entitlements are granted by verified webhooks, not by the browser returning to a
-  success URL — a user who closes the tab must still get what they paid for.
-- **Idempotency.** `webhook_events.id` is the provider's event id; a replayed delivery is a no-op.
+- **Webhook first (planned).** Real payments must grant entitlements through verified webhooks, not the browser return URL. The current mock flow is for non-production testing only.
+- **Idempotency.** Mock settlement is transactional and replay-safe. Webhook idempotency remains to be implemented.
 - **Service token comparison** is length-checked and constant-time in the Worker.
 - **Secrets** live only in Cloudflare; the repository contains none.
 
@@ -74,7 +73,7 @@ failed lookup is a 401, never a silent anonymous answer.
 
 | Situation | Behaviour |
 | --- | --- |
-| D1 unreachable | `/api/health` reports `database.bound` and the endpoint returns 500; consumers fall back to "no entitlement" |
+| D1 unreachable | `/api/health` returns 503 with `ok: false`; consumers should fail closed |
 | Accounts lookup fails | `401 unauthenticated`, never an empty 200 |
-| Provider webhook unsigned | `400`, nothing written |
-| Duplicate webhook | `200`, no second write |
+| Provider webhook | Not implemented yet |
+| Duplicate mock settlement | `200`, no second write |

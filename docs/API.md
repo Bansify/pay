@@ -84,11 +84,11 @@ Body: `{"priceId": "price_plus_m"}`. Requires a Bansify session.
   "checkoutUrl": "https://pay.bansify.com/#/pay?order=ord_1f3c…&amount=9900&interval=month&name=Bansify+Plus" }
 ```
 
-With `PROVIDER=razorpay` the response carries the provider's checkout URL instead.
+Real provider checkout is not implemented. Razorpay or disabled provider configuration returns 503; mock checkout is prohibited in production.
 
 ## `POST /api/v1/mock/pay`
 
-Test provider only (`403 mock_disabled` otherwise). Body: `{"orderId": "ord_…"}`.
+Test provider in non-production only (`403 mock_disabled` otherwise). Body: `{"orderId": "ord_…"}`.
 
 The order owner may settle it with a session; the service token may settle any order (used by tests).
 Repeating the call is safe: an already-paid order returns `{"ok": true, "alreadyPaid": true}`.
@@ -99,16 +99,14 @@ Repeating the call is safe: an already-paid order returns `{"ok": true, "already
   "message": "Test provider: no money moved." }
 ```
 
-Settling writes, in one flow: `orders.status = paid`, a `payments` row, an `active` subscription,
+Settling writes atomically: `orders.status = paid`, a `payments` row, an `active` subscription,
 the product's entitlements, and an `audit_log` entry.
 
 ## Planned
 
 | Endpoint | Phase |
 | --- | --- |
-| `POST /api/v1/checkout` | 2 |
 | `POST /api/v1/webhooks/razorpay` | 3 |
-| `GET /api/v1/me/subscriptions` | 2 |
 | `GET /api/v1/me/invoices` | 5 |
 
 ## Errors

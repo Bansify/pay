@@ -56,11 +56,10 @@ briefly (60s is plenty; a revoked entitlement must not survive longer than that)
 
 | Value | Behaviour |
 | --- | --- |
-| `mock` (current) | `POST /api/v1/checkout` returns a link to our own test checkout page; `POST /api/v1/mock/pay` settles the order, opens the subscription and grants entitlements. No money moves, no gateway account needed. |
-| `razorpay` | Real gateway: hosted checkout, then webhooks settle the order. Enabled automatically when the Razorpay keys are installed. |
+| `mock` (non-production only) | `POST /api/v1/checkout` returns a link to our own test checkout page; `POST /api/v1/mock/pay` settles the order, opens the subscription and grants entitlements. No money moves, no gateway account needed. |
+| `razorpay` | Reserved for the real gateway; checkout is not implemented yet and returns an error. |
 
-Both paths end in the same `settleOrder()` function, so switching providers does not change how
-entitlements are granted.
+Mock settlement uses an atomic, replay-safe D1 batch. Production rejects mock checkout and settlement; without a configured provider it defaults to disabled. Razorpay and webhooks must be implemented and tested before real payments can be accepted.
 
 ## Next phases
 
@@ -73,9 +72,11 @@ entitlements are granted.
 ## Local
 
 ```bash
-npm install
-npx esbuild src/index.ts --bundle --format=esm --outfile=dist/worker.mjs
-npx wrangler deploy
+npm ci
+npm test
+npm run build
+# For local mock testing, set ENVIRONMENT to a non-production value.
+npx wrangler dev
 ```
 
 Secrets (dashboard only): `PAY_INTERNAL_TOKEN`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
