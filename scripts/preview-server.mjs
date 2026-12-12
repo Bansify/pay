@@ -120,7 +120,7 @@ async function createDatabase() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
 
-  for (const relFile of ['migrations/0001_init.sql', 'migrations/0002_orders.sql']) {
+  for (const relFile of ['migrations/0001_init.sql', 'migrations/0002_orders.sql', 'migrations/0003_unified_plus.sql']) {
     const raw = await readFile(path.join(ROOT, relFile), 'utf8');
     const cleaned = raw.replace(/^--.*$/gm, '');
     for (const statement of cleaned.split(';').map((s) => s.trim()).filter(Boolean)) {

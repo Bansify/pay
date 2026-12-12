@@ -17,8 +17,9 @@ const pageSubtitle = document.querySelector('#page-subtitle');
 
 let session = { authenticated: false, user: null };
 let products = [];
+let currentPlusProduct = null;
+let selectedPriceId = null;
 let activeProductCodes = new Set();
-let filter = 'All plans';
 let renderVersion = 0;
 
 /* ── Theme Toggle (Dark / Light synced with tokens.css) ─────────────────── */
@@ -135,8 +136,83 @@ if (isBansifyOrigin) {
 
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: Number(n) % 100 ? 2 : 0 }).format(Number(n) / 100);
-const interval = s => ({ month: '/mo', year: '/yr', once: ' once' }[s] || '');
 const when = ms => new Date(Number(ms)).toLocaleDateString('en-IN', { dateStyle: 'medium' });
+
+function monthsOf(intervalType, intervalCount = 1) {
+  const count = Math.max(1, Math.trunc(Number(intervalCount) || 1));
+  if (intervalType === 'year') return count * 12;
+  if (intervalType === 'month') return count;
+  return 0;
+}
+
+function durationTitle(intervalType, intervalCount = 1) {
+  const months = monthsOf(intervalType, intervalCount);
+  if (months === 12) return '12 Months';
+  if (months === 1) return '1 Month';
+  if (months > 1) return `${months} Months`;
+  return 'One-time';
+}
+
+function durationShort(intervalType, intervalCount = 1) {
+  const months = monthsOf(intervalType, intervalCount);
+  if (months === 12) return '/year';
+  if (months === 1) return '/month';
+  if (months > 1) return `/${months} months`;
+  if (intervalType === 'once') return ' once';
+  return '';
+}
+
+function billingNote(intervalType, intervalCount = 1) {
+  const months = monthsOf(intervalType, intervalCount);
+  if (months === 12) return 'Full year access · single payment';
+  if (months === 1) return 'Flexible month-to-month access';
+  if (months > 1) return `${months} months access · single payment`;
+  return 'Single one-time payment';
+}
+
+const ENTITLEMENT_INFO = {
+  'bansify.plus': {
+    title: 'Bansify Plus membership',
+    app: 'All Bansify apps',
+    icon: 'auto_awesome',
+    tone: 'peach',
+    format: () => 'Active',
+  },
+  'accounts.verified_badge': {
+    title: 'Verified blue badge',
+    app: 'Bansify Accounts',
+    icon: 'verified',
+    tone: 'blue',
+    format: () => 'Enabled',
+  },
+  'drive.storage.extra_gb': {
+    title: 'Extra Drive storage',
+    app: 'Bansify Drive',
+    icon: 'cloud',
+    tone: 'mint',
+    format: v => `+${v} GB`,
+  },
+};
+
+function describeEntitlement(key, value) {
+  const info = ENTITLEMENT_INFO[key];
+  if (info) {
+    return {
+      title: info.title,
+      app: info.app,
+      icon: info.icon,
+      tone: info.tone,
+      displayValue: info.format(value),
+    };
+  }
+  return {
+    title: key,
+    app: 'Bansify service',
+    icon: 'verified',
+    tone: 'mint',
+    displayValue: JSON.stringify(value),
+  };
+}
 
 async function api(path, options = {}) {
   try {
@@ -163,7 +239,7 @@ function statePanel(icon, tone, title, description, actionHTML = '') {
   </div>`;
 }
 
-const signInPanel = (contextText = 'Use your Bansify account to manage subscriptions, unlocked benefits and receipts.') =>
+const signInPanel = (contextText = 'Use your Bansify account to manage your Bansify Plus membership, unlocked benefits and receipts.') =>
   statePanel('lock', 'purple', 'Sign in to continue', contextText, `<a class="primary-btn" href="${signin()}">Sign in with Bansify</a>`);
 
 function setNav(name) {
@@ -177,34 +253,6 @@ function setPageHeader(icon, tone, title, subtitle) {
   }
   if (pageTitle) pageTitle.textContent = title;
   if (pageSubtitle) pageSubtitle.textContent = subtitle;
-}
-
-const SEAL_TONES = ['peach', 'blue', 'mint', 'purple', 'cyan', 'rose'];
-
-const PRODUCT_META = {
-  bansify_plus: {
-    icon: 'auto_awesome',
-    tone: 'peach',
-    perks: ['Plus tier across Bansify apps', 'Instant activation on payment', 'Synced automatically to your account'],
-  },
-  verified_badge: {
-    icon: 'verified',
-    tone: 'blue',
-    perks: ['Blue verification tick on profile', 'Visible across Bansify services', 'Synced to Bansify Accounts'],
-  },
-  drive_storage_100: {
-    icon: 'cloud',
-    tone: 'mint',
-    perks: ['+100 GB extra cloud storage', 'Applied directly to Bansify Drive', 'Renews monthly with instant sync'],
-  },
-};
-
-function productMeta(product, idx) {
-  return PRODUCT_META[product.code] || {
-    icon: 'workspace_premium',
-    tone: SEAL_TONES[idx % SEAL_TONES.length],
-    perks: [],
-  };
 }
 
 /** Razorpay's hosted Checkout script is loaded only when a payment actually starts. */
@@ -225,70 +273,242 @@ function loadRazorpay() {
   return razorpayLoader;
 }
 
-/* ── Product Cards Renderer ─────────────────────────────────────────────── */
+/* ── Unified Bansify Plus Interactive Picker & App Breakdown ────────────── */
 
-function renderProductCards() {
-  const shown = products.filter(p =>
-    filter === 'All plans' ||
-    (filter === 'Bundles' && p.code === 'bansify_plus') ||
-    (filter === 'Storage' && p.code === 'drive_storage_100') ||
-    (filter === 'Add-ons' && p.kind === 'addon')
+function getSortedPlusPrices(plusProduct) {
+  return [...(plusProduct?.prices || [])].sort(
+    (a, b) => monthsOf(a.interval, a.intervalCount) - monthsOf(b.interval, b.intervalCount)
   );
-
-  if (!shown.length) {
-    return '<div class="notice">No plans available in this category right now.</div>';
-  }
-
-  const ordered = [...shown].sort((a, b) => (a.code === 'bansify_plus' ? -1 : b.code === 'bansify_plus' ? 1 : 0));
-
-  return ordered.map((p, idx) => {
-    const price = p.prices?.[0];
-    const meta = productMeta(p, idx);
-    const isPlus = p.code === 'bansify_plus';
-    const isOwned = activeProductCodes.has(p.code);
-    const kindLabel = isOwned ? 'Active' : (p.kind === 'subscription' ? 'Subscription' : 'Add-on');
-    const perksHTML = meta.perks.length
-      ? `<ul class="plan-perks">${meta.perks.map(item => `<li><span class="material-symbols-outlined" aria-hidden="true">check</span><span>${escapeHTML(item)}</span></li>`).join('')}</ul>`
-      : '';
-
-    return `<article class="tile-card interactive ${isPlus && ordered.length > 2 ? 'plan-featured' : ''}">
-      <div class="tile-top">
-        <span class="seal seal-${meta.tone} seal-md" aria-hidden="true">
-          <span class="material-symbols-outlined">${meta.icon}</span>
-        </span>
-        <span class="tile-kind ${isOwned ? 'is-active' : ''}">${kindLabel}</span>
-      </div>
-      <div>
-        <h3>${escapeHTML(p.name)}</h3>
-        <p class="tile-desc">${escapeHTML(p.description || '')}</p>
-      </div>
-      ${perksHTML}
-      ${price ? `<div class="plan-footer">
-        <div class="price-row">${money(price.amountPaise)}<small>${escapeHTML(interval(price.interval))}</small></div>
-        <button type="button" class="${isPlus ? 'primary-btn' : 'tonal-btn'}" data-price="${escapeHTML(price.id)}">${isOwned ? 'Extend plan' : 'Choose plan'}</button>
-      </div>` : ''}
-    </article>`;
-  }).join('');
 }
 
-function filterControlsHTML() {
-  return `<div class="filter-group" role="tablist" aria-label="Filter plans">
-    ${['All plans', 'Bundles', 'Storage', 'Add-ons'].map(x => `<button type="button" class="filter-tab ${x === filter ? 'active' : ''}" data-filter="${x}">${x}</button>`).join('')}
-  </div>`;
+function ensureSelectedPrice(plusProduct) {
+  const prices = getSortedPlusPrices(plusProduct);
+  if (!prices.length) return null;
+  if (selectedPriceId && prices.some(p => p.id === selectedPriceId)) {
+    return prices.find(p => p.id === selectedPriceId);
+  }
+  // Default to the best-value (longest) duration
+  const best = prices[prices.length - 1];
+  selectedPriceId = best.id;
+  return best;
+}
+
+function renderPlanPickerHTML(plusProduct) {
+  const prices = getSortedPlusPrices(plusProduct);
+  if (!prices.length) {
+    return '<div class="notice">Plans are temporarily unavailable.</div>';
+  }
+
+  const chosen = ensureSelectedPrice(plusProduct);
+  const baseMonthly = prices.find(p => monthsOf(p.interval, p.intervalCount) === 1)?.amountPaise || 0;
+  const maxMonths = Math.max(...prices.map(p => monthsOf(p.interval, p.intervalCount)));
+  const isOwned = activeProductCodes.has(plusProduct.code);
+
+  const cardsHTML = prices.map(price => {
+    const months = monthsOf(price.interval, price.intervalCount);
+    const isBest = months === maxMonths && prices.length > 1;
+    const isSelected = chosen && chosen.id === price.id;
+    const perMonthPaise = months > 0 ? Math.round(price.amountPaise / months) : price.amountPaise;
+    const savePaise = baseMonthly > 0 && months > 1 ? Math.max(0, baseMonthly * months - price.amountPaise) : 0;
+    const savePct = baseMonthly > 0 && months > 1 ? Math.max(0, Math.round((savePaise / (baseMonthly * months)) * 100)) : 0;
+
+    const sealTone = isBest ? 'peach' : months >= 3 ? 'mint' : 'blue';
+    const sealIcon = isBest ? 'workspace_premium' : months >= 3 ? 'date_range' : 'calendar_today';
+    const tagLabel = isBest
+      ? (savePct ? `Best value · Save ${savePct}%` : 'Best value')
+      : savePct
+        ? `Save ${savePct}%`
+        : 'Monthly';
+    const title = durationTitle(price.interval, price.intervalCount);
+
+    return `<button type="button" class="tile-card tier-card ${isSelected ? 'is-selected' : ''}" data-select-price="${escapeHTML(price.id)}" aria-pressed="${isSelected ? 'true' : 'false'}">
+      <div class="tile-top">
+        <span class="seal seal-${sealTone} seal-md" aria-hidden="true">
+          <span class="material-symbols-outlined">${sealIcon}</span>
+        </span>
+        <span class="tier-radio" aria-hidden="true">
+          <span class="material-symbols-outlined">check</span>
+        </span>
+      </div>
+      <div>
+        <div class="tile-kind ${savePct || isBest ? 'tier-savings' : ''}" style="padding-top:0;margin-bottom:4px">${escapeHTML(tagLabel)}</div>
+        <h3>${escapeHTML(title)}</h3>
+        <p class="tile-desc">${escapeHTML(billingNote(price.interval, price.intervalCount))}</p>
+      </div>
+      <div class="plan-footer">
+        <div class="price-row">${money(price.amountPaise)}<small>${escapeHTML(durationShort(price.interval, price.intervalCount))}</small></div>
+        <div class="tier-rate">${months > 1 ? `${money(perMonthPaise)}/mo · Save ${money(savePaise)}` : `${money(price.amountPaise)}/mo standard`}</div>
+      </div>
+    </button>`;
+  }).join('');
+
+  const chosenMonths = monthsOf(chosen.interval, chosen.intervalCount);
+  const chosenPerMo = chosenMonths > 0 ? Math.round(chosen.amountPaise / chosenMonths) : chosen.amountPaise;
+  const chosenSave = baseMonthly > 0 && chosenMonths > 1 ? Math.max(0, baseMonthly * chosenMonths - chosen.amountPaise) : 0;
+  const ctaLabel = isOwned
+    ? `Extend ${durationTitle(chosen.interval, chosen.intervalCount)} · ${money(chosen.amountPaise)}`
+    : `Get Bansify Plus · ${money(chosen.amountPaise)}`;
+
+  const summaryMeta = [
+    `${durationTitle(chosen.interval, chosen.intervalCount)} access`,
+    chosenMonths > 1 ? `${money(chosenPerMo)}/mo effective` : 'Pay monthly',
+    chosenSave > 0 ? `You save ${money(chosenSave)}` : 'UPI, cards & netbanking via Razorpay',
+  ].join(' · ');
+
+  return `
+    <div class="card-grid plans-grid">${cardsHTML}</div>
+    <div class="checkout-bar">
+      <div class="checkout-bar-info">
+        <div class="checkout-bar-title">Bansify Plus · ${escapeHTML(durationTitle(chosen.interval, chosen.intervalCount))}</div>
+        <div class="checkout-bar-meta">${escapeHTML(summaryMeta)}</div>
+      </div>
+      <button type="button" class="primary-btn" data-price="${escapeHTML(chosen.id)}">${escapeHTML(ctaLabel)}</button>
+    </div>`;
+}
+
+function whereItWorksHTML() {
+  return `
+    <div class="section-bar">
+      <div>
+        <h2>What you get &amp; where it works</h2>
+        <p class="muted">Every Bansify Plus benefit unlocks automatically across your Bansify apps — no separate purchases.</p>
+      </div>
+    </div>
+    <div class="apps-benefit-grid">
+      <article class="app-benefit-card">
+        <div class="app-benefit-head">
+          <span class="seal seal-blue seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">verified</span>
+          </span>
+          <div>
+            <div class="app-benefit-app">Bansify Accounts</div>
+            <h3>Verified blue badge</h3>
+          </div>
+        </div>
+        <p>Shows a verified blue tick next to your profile across Bansify Accounts and connected apps so people know it is really you.</p>
+        <div class="app-benefit-foot">accounts.bansify.com · Synced automatically</div>
+      </article>
+
+      <article class="app-benefit-card">
+        <div class="app-benefit-head">
+          <span class="seal seal-mint seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">cloud</span>
+          </span>
+          <div>
+            <div class="app-benefit-app">Bansify Drive</div>
+            <h3>+100 GB extra storage</h3>
+          </div>
+        </div>
+        <p>Adds 100 GB of extra cloud storage directly on top of your free quota for documents, photos, videos and backups.</p>
+        <div class="app-benefit-foot">drive.bansify.com · Instant quota upgrade</div>
+      </article>
+
+      <article class="app-benefit-card">
+        <div class="app-benefit-head">
+          <span class="seal seal-purple seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">mail</span>
+          </span>
+          <div>
+            <div class="app-benefit-app">Bansify Mail &amp; Cloud</div>
+            <h3>Shared account storage</h3>
+          </div>
+        </div>
+        <p>Your expanded storage pool keeps attachments and messages flowing smoothly without running into tight space limits.</p>
+        <div class="app-benefit-foot">mail.bansify.com · Uses your Bansify quota</div>
+      </article>
+
+      <article class="app-benefit-card">
+        <div class="app-benefit-head">
+          <span class="seal seal-peach seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">auto_awesome</span>
+          </span>
+          <div>
+            <div class="app-benefit-app">Whole Bansify Ecosystem</div>
+            <h3>One pass for all Plus perks</h3>
+          </div>
+        </div>
+        <p>One unified Plus status across Mail, Drive, Accounts and upcoming features in AI, Meet, Store and GitPlus.</p>
+        <div class="app-benefit-foot">All Bansify apps · Single simple renewal</div>
+      </article>
+    </div>`;
+}
+
+function compareTableHTML() {
+  return `
+    <div class="section-bar">
+      <div>
+        <h2>Free vs Bansify Plus</h2>
+        <p class="muted">See exactly what upgrades when you activate Bansify Plus.</p>
+      </div>
+    </div>
+    <div class="panel compare-panel">
+      <div class="compare-row compare-head">
+        <span>Benefit</span>
+        <span>Free</span>
+        <span>Bansify Plus</span>
+      </div>
+      <div class="compare-row">
+        <span class="compare-feature">Profile verification</span>
+        <span class="compare-free">Standard</span>
+        <span class="compare-plus"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Verified blue tick</span>
+      </div>
+      <div class="compare-row">
+        <span class="compare-feature">Bansify Drive storage</span>
+        <span class="compare-free">Base quota</span>
+        <span class="compare-plus"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> +100 GB extra</span>
+      </div>
+      <div class="compare-row">
+        <span class="compare-feature">Ecosystem Plus tier</span>
+        <span class="compare-free">—</span>
+        <span class="compare-plus"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> Active across all apps</span>
+      </div>
+      <div class="compare-row">
+        <span class="compare-feature">Billing &amp; renewal</span>
+        <span class="compare-free">Free forever</span>
+        <span class="compare-plus"><span class="material-symbols-outlined" aria-hidden="true">check_circle</span> From ₹20.75/mo (annual)</span>
+      </div>
+    </div>`;
+}
+
+function howItWorksHTML() {
+  return `
+    <div class="section-bar">
+      <div>
+        <h2>How activation works</h2>
+        <p class="muted">Takes less than a minute — nothing to configure manually.</p>
+      </div>
+    </div>
+    <div class="steps-grid">
+      <div class="step-card">
+        <span class="step-num">01</span>
+        <h3>Pick a duration</h3>
+        <p>Choose 1 month (₹29), 3 months (₹79), or 12 months (₹249). Every option unlocks the full Plus bundle.</p>
+      </div>
+      <div class="step-card">
+        <span class="step-num">02</span>
+        <h3>Pay securely</h3>
+        <p>Complete payment with UPI, cards or netbanking on Razorpay. Bansify never stores your card details.</p>
+      </div>
+      <div class="step-card">
+        <span class="step-num">03</span>
+        <h3>Unlocked everywhere</h3>
+        <p>Your blue tick, +100 GB Drive space and Plus status sync automatically to your Bansify account.</p>
+      </div>
+    </div>`;
 }
 
 /* ── Views ──────────────────────────────────────────────────────────────── */
 
 async function homeView(version, mode = 'home') {
-  const isCatalog = mode === 'plans';
-  setNav(isCatalog ? 'plans' : 'home');
-  if (isCatalog) {
-    setPageHeader('workspace_premium', 'peach', 'Plans & add-ons', 'Pick only the Bansify services and storage you need');
+  const isPlansPage = mode === 'plans';
+  setNav(isPlansPage ? 'plans' : 'home');
+  if (isPlansPage) {
+    setPageHeader('workspace_premium', 'peach', 'Bansify Plus', 'One unified membership for every Bansify app — starting at ₹29');
   } else {
-    setPageHeader('home', 'blue', 'Home', 'Plans overview, active subscription and quick access');
+    setPageHeader('home', 'blue', 'Home', 'Your Bansify Plus membership, included app benefits and billing');
   }
 
-  view.innerHTML = '<div class="notice">Loading plans…</div>';
+  view.innerHTML = '<div class="notice">Loading Bansify Plus…</div>';
   const [catalog, sub] = await Promise.all([api('/api/v1/products'), api('/api/v1/me/subscriptions')]);
   if (version !== renderVersion) return;
   if (!catalog.ok) {
@@ -297,31 +517,32 @@ async function homeView(version, mode = 'home') {
   }
 
   products = catalog.body.products || [];
+  currentPlusProduct = products.find(p => p.code === 'bansify_plus') || products[0] || null;
   const activeSubs = (sub.body?.subscriptions || []).filter(s => s.status === 'active' && (!s.currentPeriodEnd || s.currentPeriodEnd > Date.now()));
   activeProductCodes = new Set(activeSubs.map(s => s.productCode).filter(Boolean));
   const active = activeSubs[0] || null;
 
-  const featuredBanner = !isCatalog ? `
+  const activeBanner = active ? `
     <section class="featured-card">
       <div class="featured-body">
         <div class="featured-top">
-          <span class="seal seal-peach seal-sm" aria-hidden="true">
-            <span class="material-symbols-outlined">${active ? 'verified_user' : 'workspace_premium'}</span>
+          <span class="seal seal-mint seal-sm" aria-hidden="true">
+            <span class="material-symbols-outlined">verified_user</span>
           </span>
-          <h2>${active ? escapeHTML(active.productName) : 'One hub for Bansify billing'}</h2>
+          <h2>${escapeHTML(active.productName || 'Bansify Plus')} is active</h2>
         </div>
-        <p>${active
-          ? (active.currentPeriodEnd ? 'Active until ' + escapeHTML(when(active.currentPeriodEnd)) + ' · Entitlements are synced across your Bansify apps.' : 'Your subscription is active across Bansify services.')
-          : 'Upgrade storage, unlock a verified badge or join Bansify Plus with secure Razorpay checkout and instant activation.'}</p>
+        <p>${active.currentPeriodEnd
+          ? 'Active until ' + escapeHTML(when(active.currentPeriodEnd)) + ' · Verified badge, +100 GB Drive storage and Plus perks are live on your account.'
+          : 'Your unified Bansify Plus membership is active across all Bansify services.'}</p>
       </div>
-      <a class="tonal-btn" href="${active ? '#/account' : '#/billing'}">${active ? 'Manage' : 'Billing'}</a>
+      <a class="tonal-btn" href="#/account">Manage</a>
     </section>` : '';
 
-  const shortcutsSection = !isCatalog ? `
+  const shortcutsSection = !isPlansPage ? `
     <div class="section-bar">
       <div>
         <h2>Quick access</h2>
-        <p class="muted">Manage your subscriptions, entitlements and receipts.</p>
+        <p class="muted">Jump straight to your membership status, benefits or receipts.</p>
       </div>
     </div>
     <div class="card-grid shortcuts-grid">
@@ -334,7 +555,7 @@ async function homeView(version, mode = 'home') {
         </div>
         <div>
           <h3>Subscriptions</h3>
-          <p class="tile-desc">Active plans, renewals and expiry dates</p>
+          <p class="tile-desc">Active membership status and expiry date</p>
         </div>
       </a>
       <a class="tile-card" href="#/benefits">
@@ -346,7 +567,7 @@ async function homeView(version, mode = 'home') {
         </div>
         <div>
           <h3>Unlocked benefits</h3>
-          <p class="tile-desc">Entitlements synced to Drive and Accounts</p>
+          <p class="tile-desc">See live perks synced to Drive and Accounts</p>
         </div>
       </a>
       <a class="tile-card" href="#/billing">
@@ -358,32 +579,34 @@ async function homeView(version, mode = 'home') {
         </div>
         <div>
           <h3>Billing &amp; invoices</h3>
-          <p class="tile-desc">Payment methods and Razorpay history</p>
+          <p class="tile-desc">Payment methods and Razorpay receipts</p>
         </div>
       </a>
     </div>` : '';
 
-  view.innerHTML = `${featuredBanner}
+  view.innerHTML = `${activeBanner}
     <div class="section-bar">
       <div>
-        <h2>${isCatalog ? 'Available plans' : 'Explore plans'}</h2>
-        <p class="muted">Transparent INR pricing with instant activation across Bansify.</p>
+        <h2>Choose your Bansify Plus duration</h2>
+        <p class="muted">Tap any option below — all durations include the full ecosystem bundle.</p>
       </div>
-      ${filterControlsHTML()}
     </div>
-    <div class="card-grid plans-grid" id="cards">${renderProductCards()}</div>
+    <div id="plan-picker">${renderPlanPickerHTML(currentPlusProduct)}</div>
+    ${whereItWorksHTML()}
+    ${compareTableHTML()}
+    ${howItWorksHTML()}
     ${shortcutsSection}`;
 }
 
 async function accountView(version) {
   setNav('account');
-  setPageHeader('subscriptions', 'purple', 'Subscriptions', 'Active plans and renewal schedule for your Bansify account');
+  setPageHeader('subscriptions', 'purple', 'Subscriptions', 'Active Bansify Plus membership and renewal schedule');
   view.innerHTML = '<div class="notice">Loading your subscriptions…</div>';
 
   const [subs, ent] = await Promise.all([api('/api/v1/me/subscriptions'), api('/api/v1/me/entitlements')]);
   if (version !== renderVersion) return;
   if (subs.status === 401 || ent.status === 401) {
-    view.innerHTML = signInPanel('Sign in with your Bansify account to view active subscriptions and renewal dates.');
+    view.innerHTML = signInPanel('Sign in with your Bansify account to view your active Bansify Plus membership and expiry date.');
     return;
   }
   if (!subs.ok || !ent.ok) {
@@ -400,10 +623,10 @@ async function accountView(version) {
   view.innerHTML = `${who}
     <div class="section-bar">
       <div>
-        <h2>Your subscriptions</h2>
-        <p class="muted">Plans currently linked to your Bansify account.</p>
+        <h2>Your membership</h2>
+        <p class="muted">Unified Bansify Plus status linked to your account.</p>
       </div>
-      <a class="tonal-btn" href="#/plans">Browse plans</a>
+      <a class="tonal-btn" href="#/plans">View durations</a>
     </div>
     ${rows.length
       ? `<div class="panel">${rows.map(s => `<div class="list-row">
@@ -418,29 +641,43 @@ async function accountView(version) {
           </div>
           <span class="status-text ${s.status === 'active' ? 'ok' : ''}">${escapeHTML(s.status)}</span>
         </div>`).join('')}</div>`
-      : statePanel('subscriptions', 'purple', 'No subscriptions yet', 'Choose a plan or add-on to unlock Bansify Plus, extra Drive storage or a verified badge.', '<a class="primary-btn" href="#/plans">Explore plans</a>')}
+      : statePanel('subscriptions', 'purple', 'No active membership yet', 'Join Bansify Plus starting at ₹29/month to unlock Verified badge, +100 GB Drive storage and Plus across all apps.', '<a class="primary-btn" href="#/plans">View Bansify Plus</a>')}
     <div class="section-bar">
       <div>
         <h2>Unlocked benefits</h2>
-        <p class="muted">Effective entitlements shared across Bansify apps.</p>
+        <p class="muted">Active entitlements synced across your Bansify apps.</p>
       </div>
     </div>
     <div class="panel">
       ${keys.length
-        ? keys.map(([k, v]) => `<div class="summary-row"><code>${escapeHTML(k)}</code><strong class="tabular">${escapeHTML(JSON.stringify(v))}</strong></div>`).join('')
+        ? keys.map(([k, v]) => {
+            const info = describeEntitlement(k, v);
+            return `<div class="list-row">
+              <div class="list-row-left">
+                <span class="seal seal-${info.tone} seal-sm" aria-hidden="true">
+                  <span class="material-symbols-outlined">${info.icon}</span>
+                </span>
+                <div>
+                  <div class="list-row-title">${escapeHTML(info.title)}</div>
+                  <div class="list-row-meta">${escapeHTML(info.app)} · <code>${escapeHTML(k)}</code></div>
+                </div>
+              </div>
+              <span class="status-text ok tabular">${escapeHTML(info.displayValue)}</span>
+            </div>`;
+          }).join('')
         : '<p class="muted">No benefits unlocked yet.</p>'}
     </div>`;
 }
 
 async function benefitsView(version) {
   setNav('benefits');
-  setPageHeader('verified', 'mint', 'Unlocked benefits', 'Active entitlements synced across Drive, Accounts and Plus');
+  setPageHeader('verified', 'mint', 'Unlocked benefits', 'Live perks synced across Accounts, Drive and all Bansify apps');
   view.innerHTML = '<div class="notice">Loading your benefits…</div>';
 
   const ent = await api('/api/v1/me/entitlements');
   if (version !== renderVersion) return;
   if (ent.status === 401) {
-    view.innerHTML = signInPanel('Sign in with your Bansify account to inspect entitlements synced to Drive and Accounts.');
+    view.innerHTML = signInPanel('Sign in with your Bansify account to inspect entitlements synced across Drive and Accounts.');
     return;
   }
   if (!ent.ok) {
@@ -450,19 +687,22 @@ async function benefitsView(version) {
 
   const keys = Object.entries(ent.body.entitlements || {});
   view.innerHTML = keys.length
-    ? `<div class="panel">${keys.map(([k, v]) => `<div class="list-row">
-        <div class="list-row-left">
-          <span class="seal seal-mint seal-sm" aria-hidden="true">
-            <span class="material-symbols-outlined">verified</span>
-          </span>
-          <div>
-            <div class="list-row-title"><code>${escapeHTML(k)}</code></div>
-            <div class="list-row-meta">Active entitlement</div>
+    ? `<div class="panel">${keys.map(([k, v]) => {
+        const info = describeEntitlement(k, v);
+        return `<div class="list-row">
+          <div class="list-row-left">
+            <span class="seal seal-${info.tone} seal-sm" aria-hidden="true">
+              <span class="material-symbols-outlined">${info.icon}</span>
+            </span>
+            <div>
+              <div class="list-row-title">${escapeHTML(info.title)}</div>
+              <div class="list-row-meta">${escapeHTML(info.app)} · <code>${escapeHTML(k)}</code></div>
+            </div>
           </div>
-        </div>
-        <strong class="tabular">${escapeHTML(JSON.stringify(v))}</strong>
-      </div>`).join('')}</div>`
-    : statePanel('verified', 'mint', 'No benefits unlocked yet', 'Choose a plan to unlock extra Drive storage, Verified badge or Bansify Plus across your account.', '<a class="primary-btn" href="#/plans">Explore plans</a>');
+          <span class="status-text ok tabular">${escapeHTML(info.displayValue)}</span>
+        </div>`;
+      }).join('')}</div>`
+    : statePanel('verified', 'mint', 'No benefits unlocked yet', 'Activate Bansify Plus to unlock Verified badge in Accounts, +100 GB in Drive and Plus perks across all apps.', '<a class="primary-btn" href="#/plans">View Bansify Plus</a>');
 }
 
 async function billingView(version) {
@@ -478,9 +718,9 @@ async function billingView(version) {
           </span>
           <h2>Saved payment methods</h2>
         </div>
-        <p>Cards and UPI mandates are handled securely by Razorpay at checkout. No card details are stored on Bansify servers.</p>
+        <p>UPI, cards and netbanking are handled securely by Razorpay at checkout. No card details are stored on Bansify servers.</p>
       </div>
-      <a class="tonal-btn" href="#/plans">Plans</a>
+      <a class="tonal-btn" href="#/plans">Bansify Plus</a>
     </section>
     <div class="section-bar">
       <div>
@@ -576,13 +816,13 @@ async function openRazorpay(checkout, orderId, version) {
 
 async function checkoutView(price, version) {
   setNav('plans');
-  setPageHeader('shopping_bag', 'peach', 'Checkout', 'Preparing your order securely');
+  setPageHeader('shopping_bag', 'peach', 'Checkout', 'Preparing your Bansify Plus order securely');
   view.innerHTML = '<div class="notice">Starting checkout…</div>';
 
   const result = await api('/api/v1/checkout', { method: 'POST', body: JSON.stringify({ priceId: price }) });
   if (version !== renderVersion) return;
   if (result.status === 401) {
-    view.innerHTML = `<a class="back-link" href="#/"><span class="material-symbols-outlined">arrow_back</span> Back to Home</a>${signInPanel('Sign in with your Bansify account to complete checkout for this plan.')}`;
+    view.innerHTML = `<a class="back-link" href="#/"><span class="material-symbols-outlined">arrow_back</span> Back to Home</a>${signInPanel('Sign in with your Bansify account to activate Bansify Plus.')}`;
     return;
   }
   if (!result.ok) {
@@ -614,18 +854,20 @@ function payView(params) {
   setPageHeader('payments', 'peach', 'Checkout · Payment', 'Test mode payment confirmation');
   const id = params.get('order');
   const amount = Number(params.get('amount') || 0);
-  const name = params.get('name') || 'Your selection';
+  const name = params.get('name') || 'Bansify Plus';
+  const intervalType = params.get('interval') || 'month';
+  const intervalCount = Number(params.get('intervalCount') || 1);
 
   view.innerHTML = `<a class="back-link" href="#/"><span class="material-symbols-outlined">arrow_back</span> Back to Home</a>
     <div class="stack">
       <div class="notice">Test mode: no money moves and no card details are collected.</div>
       <div class="panel">
         <p class="muted">Order summary</p>
-        <h2 style="margin-top:4px">${escapeHTML(name)}</h2>
+        <h2 style="margin-top:4px">${escapeHTML(name)} · ${escapeHTML(durationTitle(intervalType, intervalCount))}</h2>
         <p class="muted"><code>${escapeHTML(id || 'Unknown order')}</code></p>
         <div class="summary-row" style="margin-top:12px">
           <span>Total</span>
-          <strong class="tabular">${money(amount)}${escapeHTML(interval(params.get('interval')))}</strong>
+          <strong class="tabular">${money(amount)}${escapeHTML(durationShort(intervalType, intervalCount))}</strong>
         </div>
         <div class="panel-actions">
           <button type="button" id="pay" class="primary-btn">Complete test payment</button>
@@ -654,11 +896,11 @@ function payView(params) {
 /** Return page: shows activation, then reflects the subscription the webhook granted. */
 async function paidView(params, version) {
   setNav('account');
-  setPageHeader('check_circle', 'mint', 'Payment received', 'Activating your subscription and entitlements');
+  setPageHeader('check_circle', 'mint', 'Payment received', 'Activating your Bansify Plus membership');
   const orderId = params.get('order') || '';
 
   view.innerHTML = `<div class="panel">
-    <h3>Activating your plan…</h3>
+    <h3>Activating your membership…</h3>
     <p class="muted">This usually takes a few seconds.</p>
     ${orderId ? `<p class="muted" style="margin-top:8px">Reference: <code>${escapeHTML(orderId)}</code></p>` : ''}
   </div>`;
@@ -669,11 +911,14 @@ async function paidView(params, version) {
     const active = (subs.body?.subscriptions || []).find(s => s.status === 'active' && (!s.currentPeriodEnd || s.currentPeriodEnd > Date.now()));
     if (subs.ok && active) {
       const keys = Object.entries(ent.body?.entitlements || {});
-      setPageHeader('verified', 'mint', "You're all set", 'Your plan and benefits are now active');
+      setPageHeader('verified', 'mint', "You're all set", 'Bansify Plus and all ecosystem benefits are active');
       view.innerHTML = `<div class="panel">
-        <h3>${escapeHTML(active.productName || 'Your plan')} is active</h3>
+        <h3>${escapeHTML(active.productName || 'Bansify Plus')} is active</h3>
         <p class="muted">${active.currentPeriodEnd ? 'Access until ' + escapeHTML(when(active.currentPeriodEnd)) : 'Your plan is active.'}</p>
-        ${keys.length ? `<div style="margin-top:14px">${keys.map(([k, v]) => `<div class="summary-row"><code>${escapeHTML(k)}</code><strong class="tabular">${escapeHTML(JSON.stringify(v))}</strong></div>`).join('')}</div>` : ''}
+        ${keys.length ? `<div style="margin-top:14px">${keys.map(([k, v]) => {
+          const info = describeEntitlement(k, v);
+          return `<div class="summary-row"><span>${escapeHTML(info.title)} · <span class="muted">${escapeHTML(info.app)}</span></span><strong class="tabular">${escapeHTML(info.displayValue)}</strong></div>`;
+        }).join('')}</div>` : ''}
         <div class="panel-actions"><a class="primary-btn" href="#/account">View your account</a></div>
       </div>`;
       return;
@@ -706,12 +951,11 @@ function route() {
 }
 
 view.addEventListener('click', e => {
-  const f = e.target.closest('[data-filter]');
-  if (f) {
-    filter = f.dataset.filter;
-    view.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('active', x.dataset.filter === filter));
-    const cardsEl = document.querySelector('#cards');
-    if (cardsEl) cardsEl.innerHTML = renderProductCards();
+  const selectCard = e.target.closest('[data-select-price]');
+  if (selectCard && currentPlusProduct) {
+    selectedPriceId = selectCard.dataset.selectPrice;
+    const picker = document.querySelector('#plan-picker');
+    if (picker) picker.innerHTML = renderPlanPickerHTML(currentPlusProduct);
     return;
   }
   const retry = e.target.closest('#retry-checkout');

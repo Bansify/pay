@@ -69,7 +69,11 @@ const now = () => Date.now();
 
 /** Which entitlement keys a product grants, and with what value. */
 const ENTITLEMENTS_BY_CODE: Record<string, Array<{ key: string; value: unknown }>> = {
-  bansify_plus: [{ key: 'bansify.plus', value: true }],
+  bansify_plus: [
+    { key: 'bansify.plus', value: true },
+    { key: 'accounts.verified_badge', value: true },
+    { key: 'drive.storage.extra_gb', value: 100 },
+  ],
   verified_badge: [{ key: 'accounts.verified_badge', value: true }],
   drive_storage_100: [{ key: 'drive.storage.extra_gb', value: 100 }],
 };
@@ -256,17 +260,29 @@ async function razorpayRequest(
 }
 
 async function handleProducts(env: Env, request: Request): Promise<Response> {
-  const { results } = await env.DB.prepare(
-    `SELECT p.id, p.code, p.name, p.description, p.kind,
-            pr.id AS price_id, pr.currency, pr.amount_paise, pr.interval
-       FROM products p
-       JOIN prices pr ON pr.product_id = p.id AND pr.active = 1
-      WHERE p.active = 1
-      ORDER BY p.kind, pr.amount_paise`,
-  ).all();
+  let results: Array<Record<string, unknown>> | undefined;
+  try {
+    ({ results } = await env.DB.prepare(
+      `SELECT p.id, p.code, p.name, p.description, p.kind,
+              pr.id AS price_id, pr.currency, pr.amount_paise, pr.interval, pr.interval_count
+         FROM products p
+         JOIN prices pr ON pr.product_id = p.id AND pr.active = 1
+        WHERE p.active = 1
+        ORDER BY p.kind, pr.amount_paise`,
+    ).all<Record<string, unknown>>());
+  } catch {
+    ({ results } = await env.DB.prepare(
+      `SELECT p.id, p.code, p.name, p.description, p.kind,
+              pr.id AS price_id, pr.currency, pr.amount_paise, pr.interval
+         FROM products p
+         JOIN prices pr ON pr.product_id = p.id AND pr.active = 1
+        WHERE p.active = 1
+        ORDER BY p.kind, pr.amount_paise`,
+    ).all<Record<string, unknown>>());
+  }
 
   const products = new Map<string, Record<string, unknown>>();
-  for (const row of (results ?? []) as Array<Record<string, unknown>>) {
+  for (const row of results ?? []) {
     const id = String(row.id);
     if (!products.has(id)) {
       products.set(id, { id, code: row.code, name: row.name, description: row.description, kind: row.kind, prices: [] });
@@ -276,6 +292,7 @@ async function handleProducts(env: Env, request: Request): Promise<Response> {
       currency: row.currency,
       amountPaise: row.amount_paise,
       interval: row.interval,
+      intervalCount: Math.max(1, Math.trunc(Number(row.interval_count ?? 1) || 1)),
     });
   }
   return json({ products: [...products.values()] }, 200, {}, request);
@@ -286,34 +303,55 @@ interface PriceRow {
   amount_paise: number;
   currency: string;
   interval: string;
+  interval_count?: number;
   product_id: string;
   product_code: string;
   product_name: string;
 }
 
 async function loadPrice(env: Env, priceId: string, includeInactive = false): Promise<PriceRow | null> {
-  return env.DB.prepare(
-    `SELECT pr.id, pr.amount_paise, pr.currency, pr.interval,
-            p.id AS product_id, p.code AS product_code, p.name AS product_name
-       FROM prices pr JOIN products p ON p.id = pr.product_id
-      WHERE pr.id = ? AND (? = 1 OR (pr.active = 1 AND p.active = 1))`,
-  )
-    .bind(priceId, includeInactive ? 1 : 0)
-    .first<PriceRow>();
+  try {
+    return await env.DB.prepare(
+      `SELECT pr.id, pr.amount_paise, pr.currency, pr.interval, pr.interval_count,
+              p.id AS product_id, p.code AS product_code, p.name AS product_name
+         FROM prices pr JOIN products p ON p.id = pr.product_id
+        WHERE pr.id = ? AND (? = 1 OR (pr.active = 1 AND p.active = 1))`,
+    )
+      .bind(priceId, includeInactive ? 1 : 0)
+      .first<PriceRow>();
+  } catch {
+    return env.DB.prepare(
+      `SELECT pr.id, pr.amount_paise, pr.currency, pr.interval,
+              p.id AS product_id, p.code AS product_code, p.name AS product_name
+         FROM prices pr JOIN products p ON p.id = pr.product_id
+        WHERE pr.id = ? AND (? = 1 OR (pr.active = 1 AND p.active = 1))`,
+    )
+      .bind(priceId, includeInactive ? 1 : 0)
+      .first<PriceRow>();
+  }
 }
 
-/** Adds one billing interval to `from`, clamping month ends (Jan 31 -> Feb 28/29). */
-function addInterval(from: number, interval: string): number | null {
+/** Adds `intervalCount` billing intervals to `from`, clamping month ends (Jan 31 -> Feb 28/29). */
+function addInterval(from: number, interval: string, intervalCount = 1): number | null {
   if (interval === 'once') return null;
+  const count = Math.max(1, Math.trunc(Number(intervalCount) || 1));
   const date = new Date(from);
   const day = date.getUTCDate();
   date.setUTCDate(1);
-  if (interval === 'month') date.setUTCMonth(date.getUTCMonth() + 1);
-  else if (interval === 'year') date.setUTCFullYear(date.getUTCFullYear() + 1);
+  if (interval === 'month') date.setUTCMonth(date.getUTCMonth() + count);
+  else if (interval === 'year') date.setUTCFullYear(date.getUTCFullYear() + count);
   else return null;
   const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
   date.setUTCDate(Math.min(day, lastDay));
   return date.getTime();
+}
+
+function planDescription(interval: string, intervalCount = 1): string {
+  if (interval === 'once') return 'One-time purchase';
+  const count = Math.max(1, Math.trunc(Number(intervalCount) || 1));
+  if (interval === 'year') return count === 1 ? 'Bansify 12-month plan' : `Bansify ${count}-year plan`;
+  if (interval === 'month') return count === 1 ? 'Bansify 1-month plan' : `Bansify ${count}-month plan`;
+  return 'Bansify plan';
 }
 
 /** Settles an order: records the payment, opens the subscription and grants entitlements. */
@@ -334,7 +372,7 @@ async function settleOrder(env: Env, order: Record<string, unknown>, provider: s
     .first<{ id: string; current_period_end: number | null }>();
   const subId = existing?.id ?? 'sub_' + String(order.id).slice(4);
   const base = Math.max(stamp, Number(existing?.current_period_end ?? 0));
-  const periodEnd = addInterval(base, price.interval);
+  const periodEnd = addInterval(base, price.interval, price.interval_count ?? 1);
   // Every statement runs in one D1 transaction. The order remains created until the
   // final statement, making retries and concurrent settlement attempts no-ops.
   const pending = `EXISTS (SELECT 1 FROM orders WHERE id = ? AND status = 'created')`;
@@ -392,6 +430,7 @@ function orderSummary(id: string, price: PriceRow) {
     amountPaise: price.amount_paise,
     currency: price.currency,
     interval: price.interval,
+    intervalCount: Math.max(1, Math.trunc(Number(price.interval_count ?? 1) || 1)),
     product: { id: price.product_id, name: price.product_name, code: price.product_code },
   };
 }
@@ -671,7 +710,7 @@ export default {
               amountPaise: price.amount_paise,
               currency: price.currency,
               name: price.product_name,
-              description: price.interval === 'once' ? 'One-time purchase' : `Bansify ${price.interval}ly plan`,
+              description: planDescription(price.interval, price.interval_count ?? 1),
               prefill: { email: user.email ?? undefined, name: user.name ?? undefined },
               notes: { orderId: id, productCode: price.product_code },
             },
@@ -690,6 +729,7 @@ export default {
           order: id,
           amount: String(price.amount_paise),
           interval: price.interval,
+          intervalCount: String(Math.max(1, Math.trunc(Number(price.interval_count ?? 1) || 1))),
           name: price.product_name,
         });
         return json({

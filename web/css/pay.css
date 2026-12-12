@@ -746,13 +746,268 @@ a.tile-card:hover .tile-arrow {
   width: 100%;
 }
 
+.tier-card {
+  position: relative;
+  text-align: left;
+  border: 1.5px solid transparent;
+  cursor: pointer;
+}
+
+.tier-card:hover {
+  border-color: color-mix(in srgb, var(--bansify-outline) 50%, transparent);
+}
+
+.tier-card.is-selected {
+  border-color: var(--bansify-primary);
+  background: color-mix(in srgb, var(--bansify-primary-container) 14%, var(--bansify-surface-container));
+}
+
+.tier-card.is-selected:hover {
+  background: color-mix(in srgb, var(--bansify-primary-container) 18%, var(--bansify-surface-container));
+}
+
+.tier-radio {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--bansify-outline);
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
+}
+
+.tier-radio .material-symbols-outlined {
+  font-size: 14px;
+  opacity: 0;
+  color: var(--bansify-on-primary-container);
+  transition: opacity var(--motion-fast);
+}
+
+.tier-card.is-selected .tier-radio {
+  border-color: var(--bansify-primary-container);
+  background: var(--bansify-primary-container);
+}
+
+.tier-card.is-selected .tier-radio .material-symbols-outlined {
+  opacity: 1;
+}
+
+.tier-rate {
+  font-size: 13px;
+  color: var(--bansify-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.tier-savings {
+  color: var(--bansify-primary);
+  font-weight: 600;
+}
+
+.checkout-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border-radius: 24px;
+  background: var(--bansify-surface-container);
+  border: 1px solid var(--hairline);
+}
+
+.checkout-bar-info {
+  min-width: 0;
+}
+
+.checkout-bar-title {
+  font-family: 'Space Grotesk', 'Instrument Sans', system-ui, sans-serif;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-bar-meta {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--bansify-on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-bar .primary-btn {
+  min-height: 48px;
+  padding: 0 24px;
+  flex: none;
+}
+
+/* ── App-by-App Benefits Breakdown ("What you get & where") ─────────────── */
+
+.apps-benefit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.app-benefit-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border-radius: 24px;
+  background: var(--bansify-surface-container);
+  min-width: 0;
+}
+
+.app-benefit-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-benefit-app {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--bansify-primary);
+}
+
+.app-benefit-card h3 {
+  font-size: 17px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.app-benefit-card p {
+  font-size: 13.5px;
+  color: var(--bansify-on-surface-variant);
+  line-height: 1.5;
+}
+
+.app-benefit-foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  font-size: 12.5px;
+  color: var(--bansify-on-surface-variant);
+}
+
+/* ── Free vs Bansify Plus Comparison Table ──────────────────────────────── */
+
+.compare-panel {
+  padding: 8px 20px;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+  font-size: 13.5px;
+}
+
+.compare-row:last-child {
+  border-bottom: 0;
+}
+
+.compare-row.compare-head {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--bansify-on-surface-variant);
+  padding: 12px 0;
+}
+
+.compare-feature {
+  font-weight: 600;
+  color: var(--bansify-on-surface);
+}
+
+.compare-free {
+  color: var(--bansify-on-surface-variant);
+}
+
+.compare-plus {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--bansify-on-surface);
+}
+
+.compare-plus .material-symbols-outlined {
+  font-size: 17px;
+  color: var(--bansify-primary);
+  flex: none;
+}
+
+/* ── How It Works (3-step clarity row) ──────────────────────────────────── */
+
+.steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.step-card {
+  padding: 18px;
+  border-radius: 22px;
+  background: var(--bansify-surface-container);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.step-num {
+  font-family: 'Space Grotesk', 'Instrument Sans', system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--bansify-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.step-card h3 {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+
+.step-card p {
+  font-size: 13px;
+  color: var(--bansify-on-surface-variant);
+  line-height: 1.45;
+}
+
 @media (max-width: 959px) {
-  .plans-grid .tile-card.plan-featured {
-    grid-column: 1 / -1;
+  .plans-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .steps-grid {
+    grid-template-columns: 1fr;
   }
 
   .shortcuts-grid .tile-card:last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .apps-benefit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .checkout-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .checkout-bar .primary-btn {
+    width: 100%;
+  }
+
+  .compare-row {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.75fr) minmax(0, 1fr);
+    gap: 8px;
+    font-size: 12.5px;
   }
 }
 
