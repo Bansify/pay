@@ -1,11 +1,27 @@
 <!doctype html>
 <html lang="en" data-theme="dark">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#121118"><meta name="description" content="Plans, storage and billing for Bansify.">
-<title>Bansify Pay</title><link rel="icon" href="/brand/favicon.svg"><link rel="manifest" href="/manifest.webmanifest">
-<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/css/theme.css"><link rel="stylesheet" href="/css/pay.css">
-  <script type="application/ld+json">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#121118">
+<meta name="description" content="Plans, storage and billing for Bansify.">
+<title>Bansify Pay</title>
+<link rel="icon" href="/brand/favicon.svg">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/css/pay.css">
+<script>
+  try {
+    var savedTheme = localStorage.getItem('bansify-pay-theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', savedTheme);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', savedTheme === 'light' ? '#F7F5FA' : '#121118');
+    }
+  } catch (e) {}
+</script>
+<script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
@@ -25,11 +41,91 @@
     "url": "https://bansify.com/"
   }
 }
-  </script>
+</script>
 </head>
-<body><div class="app">
-<header><div class="searchbar"><a class="icon-button" href="#/" aria-label="Plans"><span class="material-symbols-outlined">menu</span></a><input id="search" type="search" aria-label="Search plans" placeholder="Search plans & invoices"><a class="avatar" id="account-fallback" href="#/account" aria-label="Your account">B</a><bansify-account-menu size="40" auto-sso hidden></bansify-account-menu></div>
-<div class="context"><div class="context-title"><span class="brand-icon material-symbols-outlined">workspace_premium</span><div><h1>Bansify Pay</h1><p>Plans, storage & billing hub</p></div></div><a class="invoice-link" href="#/billing"><span class="material-symbols-outlined">receipt_long</span> Invoices</a></div></header>
-<main id="view" aria-live="polite"></main>
-<nav class="bottom-nav" aria-label="Main navigation"><a href="#/" data-nav="plans"><span class="material-symbols-outlined">workspace_premium</span>Plans</a><a href="#/account" data-nav="account"><span class="material-symbols-outlined">account_circle</span>Account</a><a href="#/billing" data-nav="billing"><span class="material-symbols-outlined">receipt_long</span>Billing</a></nav>
-</div><script src="/js/pay.js" defer></script></body></html>
+<body>
+  <div class="drawer-backdrop" id="drawer-backdrop" aria-hidden="true"></div>
+
+  <div class="layout" id="app-layout">
+    <aside class="drawer" id="drawer" aria-label="Bansify Pay navigation">
+      <div class="drawer-head">
+        <a class="drawer-brand" href="#/">
+          <span class="seal seal-blue seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">workspace_premium</span>
+          </span>
+          <span class="drawer-title">Bansify Pay</span>
+        </a>
+        <button type="button" class="icon-circle drawer-close" id="drawer-toggle" aria-label="Toggle navigation panel">
+          <span class="material-symbols-outlined">chevron_left</span>
+        </button>
+      </div>
+
+      <nav class="drawer-nav" aria-label="Primary navigation">
+        <a class="drawer-item" href="#/" data-nav="home">
+          <span class="material-symbols-outlined">home</span>
+          <span class="drawer-label">Home</span>
+        </a>
+        <a class="drawer-item" href="#/plans" data-nav="plans">
+          <span class="material-symbols-outlined">workspace_premium</span>
+          <span class="drawer-label">Plans &amp; add-ons</span>
+        </a>
+        <a class="drawer-item" href="#/account" data-nav="account">
+          <span class="material-symbols-outlined">subscriptions</span>
+          <span class="drawer-label">Subscriptions</span>
+        </a>
+        <a class="drawer-item" href="#/benefits" data-nav="benefits">
+          <span class="material-symbols-outlined">verified</span>
+          <span class="drawer-label">Unlocked benefits</span>
+        </a>
+        <a class="drawer-item" href="#/billing" data-nav="billing">
+          <span class="material-symbols-outlined">receipt_long</span>
+          <span class="drawer-label">Billing &amp; invoices</span>
+        </a>
+      </nav>
+
+      <div class="drawer-footer">
+        <div class="profile-card">
+          <a class="profile-link" href="#/account" id="drawer-profile-link">
+            <span class="seal seal-primary seal-sm" id="drawer-avatar" aria-hidden="true">B</span>
+            <span class="profile-meta">
+              <span class="profile-name" id="drawer-name">Bansify Account</span>
+              <span class="profile-email" id="drawer-email">Sign in to manage plans</span>
+            </span>
+          </a>
+          <button type="button" class="icon-circle theme-toggle" id="theme-toggle" aria-label="Switch color theme" title="Switch theme">
+            <span class="material-symbols-outlined" id="theme-icon">light_mode</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="searchbar">
+          <button type="button" class="seal seal-surface seal-sm menu-trigger" id="menu-open" aria-label="Open menu" aria-controls="drawer" aria-expanded="false">
+            <span class="material-symbols-outlined">menu</span>
+          </button>
+          <span class="search-icon material-symbols-outlined" aria-hidden="true">search</span>
+          <input id="search" type="search" aria-label="Search plans and invoices" placeholder="Search plans &amp; billing (Ctrl+K)" autocomplete="off">
+          <a class="seal seal-primary seal-sm avatar-trigger" id="account-fallback" href="#/account" aria-label="Your account">B</a>
+          <bansify-account-menu size="40" auto-sso hidden></bansify-account-menu>
+        </div>
+      </header>
+
+      <section class="page-head" id="page-head" aria-live="polite">
+        <span class="seal seal-blue seal-lg" id="page-icon" aria-hidden="true">
+          <span class="material-symbols-outlined">home</span>
+        </span>
+        <div class="page-head-text">
+          <h1 id="page-title">Home</h1>
+          <p id="page-subtitle">Plans overview, active subscription and quick access</p>
+        </div>
+      </section>
+
+      <main id="view" aria-live="polite"></main>
+    </div>
+  </div>
+
+  <script src="/js/pay.js" defer></script>
+</body>
+</html>

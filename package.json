@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node scripts/preview-server.mjs",
     "build": "tsc --noEmit && rm -rf dist && cp -r web dist",
+    "lint": "tsc --noEmit",
     "deploy": "wrangler deploy",
     "test": "node --test tests/*.test.mjs"
   },
