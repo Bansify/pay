@@ -21,6 +21,8 @@ let currentPlusProduct = null;
 let selectedPriceId = null;
 let activeProductCodes = new Set();
 let renderVersion = 0;
+let previewCustomName = '';
+let previewCompareMode = 'both';
 
 /* ── Theme Toggle (Dark / Light synced with tokens.css) ─────────────────── */
 
@@ -118,6 +120,8 @@ function syncSessionProfile() {
 document.addEventListener('bansify-session', event => {
   session = event.detail || { authenticated: false, user: null };
   syncSessionProfile();
+  const previewMount = document.querySelector('#profile-compare-mount');
+  if (previewMount) previewMount.innerHTML = renderProfilePreviewCardsHTML();
   if (fallbackAvatar && session.user) fallbackAvatar.hidden = true;
   if (session.authenticated && (location.hash.startsWith('#/account') || location.hash.startsWith('#/benefits'))) route();
 });
@@ -366,6 +370,125 @@ function renderPlanPickerHTML(plusProduct) {
     </div>`;
 }
 
+function getPreviewIdentity() {
+  const user = session && session.user ? session.user : null;
+  const typed = previewCustomName.trim();
+  const sessionName = user
+    ? [user.first_name, user.last_name].filter(Boolean).join(' ') || user.name || user.username || ''
+    : '';
+  const name = typed || sessionName || 'Your Name';
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'you';
+  const handle = typed
+    ? `${slug}@bansify.com`
+    : (user && (user.email || (user.username ? `@${user.username}` : ''))) || 'you@bansify.com';
+  const initial = name.slice(0, 1).toUpperCase() || 'B';
+  const rawAvatar = !typed && user ? (user.avatar_url || user.avatar || user.picture || '') : '';
+  const avatarUrl = typeof rawAvatar === 'string' && /^https:\/\//i.test(rawAvatar) ? rawAvatar : '';
+  return { name, handle, initial, avatarUrl, isSignedIn: Boolean(user && !typed) };
+}
+
+function renderAvatarCoreHTML(identity) {
+  if (identity.avatarUrl) {
+    return `<div class="preview-avatar-core"><img src="${escapeHTML(identity.avatarUrl)}" alt="${escapeHTML(identity.name)}" referrerpolicy="no-referrer" /></div>`;
+  }
+  return `<div class="preview-avatar-core" aria-hidden="true">${escapeHTML(identity.initial)}</div>`;
+}
+
+function renderProfilePreviewCardsHTML() {
+  const identity = getPreviewIdentity();
+  const single = previewCompareMode !== 'both';
+  const showFree = previewCompareMode === 'both' || previewCompareMode === 'free';
+  const showPlus = previewCompareMode === 'both' || previewCompareMode === 'plus';
+
+  const freeCard = showFree ? `
+    <article class="mock-profile-card">
+      <div class="mock-profile-label">
+        <span>Before · Free account</span>
+        <span>Standard</span>
+      </div>
+      <div class="mock-profile-main">
+        <div class="preview-avatar-wrap">
+          ${renderAvatarCoreHTML(identity)}
+        </div>
+        <div class="mock-profile-identity">
+          <div class="mock-profile-name-row">
+            <span class="mock-profile-name">${escapeHTML(identity.name)}</span>
+          </div>
+          <div class="mock-profile-handle">${escapeHTML(identity.handle)}</div>
+        </div>
+      </div>
+      <div class="quota-box">
+        <div class="quota-head">
+          <span>Bansify Drive storage</span>
+          <strong>Base free quota</strong>
+        </div>
+        <div class="quota-track" aria-hidden="true">
+          <div class="quota-fill" style="width:24%"></div>
+        </div>
+      </div>
+      <div class="mock-profile-foot">Plain avatar · No verified blue badge</div>
+    </article>` : '';
+
+  const plusCard = showPlus ? `
+    <article class="mock-profile-card is-plus">
+      <div class="mock-profile-label">
+        <strong>After · Bansify Plus</strong>
+        <span>Verified · Ring active</span>
+      </div>
+      <div class="mock-profile-main">
+        <div class="preview-avatar-wrap">
+          <span class="plus-ring" aria-hidden="true"></span>
+          ${renderAvatarCoreHTML(identity)}
+        </div>
+        <div class="mock-profile-identity">
+          <div class="mock-profile-name-row">
+            <span class="mock-profile-name">${escapeHTML(identity.name)}</span>
+            <span class="material-symbols-outlined verified-tick" title="Verified Bansify account" aria-label="Verified">verified</span>
+          </div>
+          <div class="mock-profile-handle">${escapeHTML(identity.handle)} · Bansify Plus</div>
+        </div>
+      </div>
+      <div class="quota-box">
+        <div class="quota-head">
+          <span>Bansify Drive storage</span>
+          <strong>+100 GB unlocked</strong>
+        </div>
+        <div class="quota-track" aria-hidden="true">
+          <div class="quota-fill" style="width:92%"></div>
+        </div>
+      </div>
+      <div class="mock-profile-foot">Animated Plus ring &amp; blue tick across Accounts, Mail &amp; Drive</div>
+    </article>` : '';
+
+  return `<div class="profile-compare-grid ${single ? 'single-mode' : ''}">${freeCard}${plusCard}</div>`;
+}
+
+function liveProfileSectionHTML() {
+  const modeButtons = [
+    { id: 'both', label: 'Side-by-side' },
+    { id: 'free', label: 'Free' },
+    { id: 'plus', label: 'Bansify Plus' },
+  ].map(m => `<button type="button" class="filter-tab ${previewCompareMode === m.id ? 'active' : ''}" data-preview-mode="${m.id}" aria-pressed="${previewCompareMode === m.id ? 'true' : 'false'}">${m.label}</button>`).join('');
+
+  return `
+    <div class="section-bar">
+      <div>
+        <h2>Live preview of your profile</h2>
+        <p class="muted">Compare how your profile looks on Free vs Bansify Plus with the avatar ring and verified blue badge.</p>
+      </div>
+    </div>
+    <div class="preview-controls">
+      <label class="preview-name-input" aria-label="Preview your name">
+        <span class="material-symbols-outlined" aria-hidden="true">person</span>
+        <input id="preview-name-field" type="text" maxlength="32" autocomplete="off" placeholder="Try with your name…" value="${escapeHTML(previewCustomName)}" />
+      </label>
+      <div class="filter-group" role="group" aria-label="Comparison view">
+        ${modeButtons}
+      </div>
+    </div>
+    <div id="profile-compare-mount">${renderProfilePreviewCardsHTML()}</div>`;
+}
+
 function whereItWorksHTML() {
   return `
     <div class="section-bar">
@@ -592,6 +715,7 @@ async function homeView(version, mode = 'home') {
       </div>
     </div>
     <div id="plan-picker">${renderPlanPickerHTML(currentPlusProduct)}</div>
+    ${liveProfileSectionHTML()}
     ${whereItWorksHTML()}
     ${compareTableHTML()}
     ${howItWorksHTML()}
@@ -958,6 +1082,18 @@ view.addEventListener('click', e => {
     if (picker) picker.innerHTML = renderPlanPickerHTML(currentPlusProduct);
     return;
   }
+  const modeBtn = e.target.closest('[data-preview-mode]');
+  if (modeBtn) {
+    previewCompareMode = modeBtn.dataset.previewMode || 'both';
+    view.querySelectorAll('[data-preview-mode]').forEach(btn => {
+      const active = btn.dataset.previewMode === previewCompareMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const mount = document.querySelector('#profile-compare-mount');
+    if (mount) mount.innerHTML = renderProfilePreviewCardsHTML();
+    return;
+  }
   const retry = e.target.closest('#retry-checkout');
   if (retry && retry.dataset.price) {
     location.hash = '#/checkout?price=' + encodeURIComponent(retry.dataset.price);
@@ -966,6 +1102,14 @@ view.addEventListener('click', e => {
   const p = e.target.closest('[data-price]');
   if (p) {
     location.hash = '#/checkout?price=' + encodeURIComponent(p.dataset.price);
+  }
+});
+
+view.addEventListener('input', e => {
+  if (e.target && e.target.id === 'preview-name-field') {
+    previewCustomName = e.target.value;
+    const mount = document.querySelector('#profile-compare-mount');
+    if (mount) mount.innerHTML = renderProfilePreviewCardsHTML();
   }
 });
 
