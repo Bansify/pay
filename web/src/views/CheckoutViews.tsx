@@ -363,7 +363,7 @@ export function PaidReturnView({
     <div className="panel">
       <h3>Still activating</h3>
       <p className="muted">
-        Razorpay confirmed your payment. Your plan will appear here automatically — no need to pay again.
+        Razorpay confirmed your payment. Your plan will appear here automatically - no need to pay again.
       </p>
       <div className="panel-actions">
         <a className="primary-btn" href="#/account">Check my account</a>

@@ -138,7 +138,7 @@ export function App() {
       icon: 'workspace_premium',
       tone: 'peach',
       title: 'Bansify Plus',
-      subtitle: 'One unified membership for every Bansify app — starting at ₹29',
+      subtitle: 'One unified membership for every Bansify app - starting at ₹29',
     };
     content = <HomeView mode="plans" session={session} onNavigate={navigate} />;
   } else if (path === '/account') {

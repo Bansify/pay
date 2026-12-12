@@ -35,7 +35,7 @@ Here the answer lives once, in `entitlements`, and products read it.
 | `payments` | one row per captured payment (provider id unique) |
 | `invoices` | numbered documents for GST |
 | `entitlements` | `(user_id, key)` → JSON value, source, expiry |
-| `webhook_events` | provider event id primary key — the idempotency guard |
+| `webhook_events` | provider event id primary key - the idempotency guard |
 | `audit_log` | who changed what, when |
 
 Money is an integer number of paise everywhere. No floats, no rounding drift.

@@ -94,7 +94,7 @@ export function HomeView({ mode, session, onNavigate }: HomeViewProps) {
       <div className="section-bar">
         <div>
           <h2>Choose your Bansify Plus duration</h2>
-          <p className="muted">Tap any option below — all durations include the full ecosystem bundle.</p>
+          <p className="muted">Tap any option below - all durations include the full ecosystem bundle.</p>
         </div>
       </div>
 

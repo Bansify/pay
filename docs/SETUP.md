@@ -56,7 +56,7 @@ npx wrangler deploy
 
 ## 4. Deploy the Pages site
 
-The site in `web/` is static — no build step. Either connect the repository in the Cloudflare
+The site in `web/` is static - no build step. Either connect the repository in the Cloudflare
 dashboard (build command empty, output directory `web`) or use direct upload:
 
 ```bash

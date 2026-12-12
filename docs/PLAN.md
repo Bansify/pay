@@ -3,7 +3,7 @@
 Each phase is shippable on its own. A phase is done when it is deployed and verified, not when the
 code is merged.
 
-## Phase 1 — Foundation (done)
+## Phase 1 - Foundation (done)
 
 - [x] D1 `payments` with the full billing schema
 - [x] Worker `pay` at `pay.bansify.com/api/*`
@@ -13,15 +13,15 @@ code is merged.
 - [x] Static landing page on Pages showing the live catalog
 - [x] Login through Bansify Accounts SSO (`pay` trusted as a first-party redirect)
 
-## Phase 2 — Checkout (code done, awaiting keys)
+## Phase 2 - Checkout (code done, awaiting keys)
 
-- [x] `POST /api/v1/checkout` — creates an order and returns Razorpay Checkout options
+- [x] `POST /api/v1/checkout` - creates an order and returns Razorpay Checkout options
 - [x] Test provider (`PROVIDER=mock`): order → settle → subscription → entitlements, no money
 - [x] `PAY_INTERNAL_TOKEN` generated and installed on the Worker
 - [x] Billing portal view: subscriptions and unlocked entitlements, payment history
 - [x] Razorpay order creation (`POST /orders`) with our own amount/currency
 - [x] Razorpay Checkout on the pay page (script loaded only when checkout starts)
-- [x] Return page `#/paid` — "payment received, activating…" (no entitlement granted here)
+- [x] Return page `#/paid` - "payment received, activating…" (no entitlement granted here)
 - [x] Checkout signature verification + amount/currency read-back before granting
 - [ ] Razorpay **test mode** keys wired as Worker secrets
 - [ ] Live test payment end to end (test UPI/card), then live keys
@@ -29,7 +29,7 @@ code is merged.
 
 Exit criteria: a paid order lands in `payments`, opens a subscription and grants its entitlements.
 
-## Phase 3 — Webhooks and entitlements (code done)
+## Phase 3 - Webhooks and entitlements (code done)
 
 - [x] `POST /api/v1/webhooks/razorpay` with HMAC signature verification
 - [x] Idempotent event storage in `webhook_events`; a failed event stays retryable
@@ -41,7 +41,7 @@ Exit criteria: a paid order lands in `payments`, opens a subscription and grants
 
 Exit criteria: a test webhook grants `drive.storage.extra_gb = 100`, a cancellation removes it.
 
-## Phase 4 — Consumers
+## Phase 4 - Consumers
 
 - [ ] Accounts: blue tick driven by `accounts.verified_badge`
 - [ ] Drive: quota = base + `drive.storage.extra_gb`
@@ -50,7 +50,7 @@ Exit criteria: a test webhook grants `drive.storage.extra_gb = 100`, a cancellat
 
 Exit criteria: buying the add-on changes what the product actually allows, within a minute.
 
-## Phase 5 — Money operations
+## Phase 5 - Money operations
 
 - [ ] GST invoices: 18%, place of supply, sequential numbering
 - [ ] Refunds (full/partial) with entitlement rollback

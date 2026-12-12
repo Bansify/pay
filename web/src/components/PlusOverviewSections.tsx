@@ -5,7 +5,7 @@ export function WhereItWorksSection() {
         <div>
           <h2>What you get &amp; where it works</h2>
           <p className="muted">
-            Every Bansify Plus benefit unlocks automatically across your Bansify apps — no separate purchases.
+            Every Bansify Plus benefit unlocks automatically across your Bansify apps - no separate purchases.
           </p>
         </div>
       </div>
@@ -109,7 +109,7 @@ export function CompareTableSection() {
         </div>
         <div className="compare-row">
           <span className="compare-feature">Ecosystem Plus tier</span>
-          <span className="compare-free">—</span>
+          <span className="compare-free">-</span>
           <span className="compare-plus">
             <span className="material-symbols-outlined" aria-hidden="true">check_circle</span> Active across all apps
           </span>
@@ -132,7 +132,7 @@ export function HowItWorksSection() {
       <div className="section-bar">
         <div>
           <h2>How activation works</h2>
-          <p className="muted">Takes less than a minute — nothing to configure manually.</p>
+          <p className="muted">Takes less than a minute - nothing to configure manually.</p>
         </div>
       </div>
       <div className="steps-grid">

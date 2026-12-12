@@ -1,5 +1,5 @@
 /**
- * Bansify Pay — billing and entitlement service.
+ * Bansify Pay - billing and entitlement service.
  *
  * Endpoints
  *   GET  /api/health                        liveness + provider/config readiness

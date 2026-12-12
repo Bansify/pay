@@ -32,7 +32,7 @@ database `payments` (`83e2f480-33a9-4e76-825f-9f6096c1dd1c`).
 ## Schema
 
 `products`, `prices`, `customers`, `subscriptions`, `payments`, `invoices`, `entitlements`,
-`webhook_events`, `audit_log` — see `migrations/0001_init.sql`.
+`webhook_events`, `audit_log` - see `migrations/0001_init.sql`.
 
 Money is always an integer number of paise. No card data is ever stored: checkout (Phase 2) uses
 the provider's hosted page and we keep only provider ids.
