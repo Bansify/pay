@@ -1,5 +1,4 @@
 const view = document.querySelector('#view');
-const search = document.querySelector('#search');
 const ACCOUNTS_ORIGIN = 'https://accounts.bansify.com';
 const fallbackAvatar = document.querySelector('#account-fallback');
 const accountMenuEl = document.querySelector('bansify-account-menu');
@@ -18,6 +17,7 @@ const pageSubtitle = document.querySelector('#page-subtitle');
 
 let session = { authenticated: false, user: null };
 let products = [];
+let activeProductCodes = new Set();
 let filter = 'All plans';
 let renderVersion = 0;
 
@@ -96,11 +96,6 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && document.body.classList.contains('drawer-open')) {
     setDrawerOpen(false);
   }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault();
-    search.focus();
-    search.select();
-  }
 });
 
 /* ── Shared Bansify Accounts Widget (trusted *.bansify.com origins only) ── */
@@ -154,7 +149,22 @@ async function api(path, options = {}) {
 
 const signin = () => 'https://accounts.bansify.com/signin?next=' + encodeURIComponent(location.href);
 const fail = text => `<div class="notice error">${escapeHTML(text)}</div>`;
-const signInPanel = () => `<div class="panel"><h3>Sign in to continue</h3><p class="muted">Use your Bansify account to manage subscriptions, unlocked benefits and receipts.</p><div class="panel-actions"><a class="primary-btn" href="${signin()}">Sign in with Bansify</a></div></div>`;
+
+function statePanel(icon, tone, title, description, actionHTML = '') {
+  return `<div class="panel state-panel">
+    <span class="seal seal-${tone} seal-md" aria-hidden="true">
+      <span class="material-symbols-outlined">${icon}</span>
+    </span>
+    <div class="state-panel-body">
+      <h3>${escapeHTML(title)}</h3>
+      <p class="muted">${escapeHTML(description)}</p>
+      ${actionHTML ? `<div class="panel-actions">${actionHTML}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+const signInPanel = (contextText = 'Use your Bansify account to manage subscriptions, unlocked benefits and receipts.') =>
+  statePanel('lock', 'purple', 'Sign in to continue', contextText, `<a class="primary-btn" href="${signin()}">Sign in with Bansify</a>`);
 
 function setNav(name) {
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
@@ -171,11 +181,30 @@ function setPageHeader(icon, tone, title, subtitle) {
 
 const SEAL_TONES = ['peach', 'blue', 'mint', 'purple', 'cyan', 'rose'];
 
-function productStyle(product, idx) {
-  if (product.code === 'bansify_plus') return { icon: 'auto_awesome', tone: 'peach' };
-  if (product.code === 'verified_badge') return { icon: 'verified', tone: 'blue' };
-  if (product.code === 'drive_storage_100') return { icon: 'cloud', tone: 'mint' };
-  return { icon: 'workspace_premium', tone: SEAL_TONES[idx % SEAL_TONES.length] };
+const PRODUCT_META = {
+  bansify_plus: {
+    icon: 'auto_awesome',
+    tone: 'peach',
+    perks: ['Plus tier across Bansify apps', 'Instant activation on payment', 'Synced automatically to your account'],
+  },
+  verified_badge: {
+    icon: 'verified',
+    tone: 'blue',
+    perks: ['Blue verification tick on profile', 'Visible across Bansify services', 'Synced to Bansify Accounts'],
+  },
+  drive_storage_100: {
+    icon: 'cloud',
+    tone: 'mint',
+    perks: ['+100 GB extra cloud storage', 'Applied directly to Bansify Drive', 'Renews monthly with instant sync'],
+  },
+};
+
+function productMeta(product, idx) {
+  return PRODUCT_META[product.code] || {
+    icon: 'workspace_premium',
+    tone: SEAL_TONES[idx % SEAL_TONES.length],
+    perks: [],
+  };
 }
 
 /** Razorpay's hosted Checkout script is loaded only when a payment actually starts. */
@@ -199,36 +228,44 @@ function loadRazorpay() {
 /* ── Product Cards Renderer ─────────────────────────────────────────────── */
 
 function renderProductCards() {
-  const q = search.value.trim().toLowerCase();
   const shown = products.filter(p =>
-    (filter === 'All plans' ||
-      (filter === 'Bundles' && p.code === 'bansify_plus') ||
-      (filter === 'Storage' && p.code === 'drive_storage_100') ||
-      (filter === 'Add-ons' && p.kind === 'addon')) &&
-    (p.name + ' ' + (p.description || '')).toLowerCase().includes(q)
+    filter === 'All plans' ||
+    (filter === 'Bundles' && p.code === 'bansify_plus') ||
+    (filter === 'Storage' && p.code === 'drive_storage_100') ||
+    (filter === 'Add-ons' && p.kind === 'addon')
   );
 
   if (!shown.length) {
-    return '<div class="notice">No plans match your search.</div>';
+    return '<div class="notice">No plans available in this category right now.</div>';
   }
 
   const ordered = [...shown].sort((a, b) => (a.code === 'bansify_plus' ? -1 : b.code === 'bansify_plus' ? 1 : 0));
 
   return ordered.map((p, idx) => {
     const price = p.prices?.[0];
-    const style = productStyle(p, idx);
+    const meta = productMeta(p, idx);
     const isPlus = p.code === 'bansify_plus';
+    const isOwned = activeProductCodes.has(p.code);
+    const kindLabel = isOwned ? 'Active' : (p.kind === 'subscription' ? 'Subscription' : 'Add-on');
+    const perksHTML = meta.perks.length
+      ? `<ul class="plan-perks">${meta.perks.map(item => `<li><span class="material-symbols-outlined" aria-hidden="true">check</span><span>${escapeHTML(item)}</span></li>`).join('')}</ul>`
+      : '';
+
     return `<article class="tile-card interactive ${isPlus && ordered.length > 2 ? 'plan-featured' : ''}">
-      <span class="seal seal-${style.tone} seal-md" aria-hidden="true">
-        <span class="material-symbols-outlined">${style.icon}</span>
-      </span>
+      <div class="tile-top">
+        <span class="seal seal-${meta.tone} seal-md" aria-hidden="true">
+          <span class="material-symbols-outlined">${meta.icon}</span>
+        </span>
+        <span class="tile-kind ${isOwned ? 'is-active' : ''}">${kindLabel}</span>
+      </div>
       <div>
         <h3>${escapeHTML(p.name)}</h3>
         <p class="tile-desc">${escapeHTML(p.description || '')}</p>
       </div>
+      ${perksHTML}
       ${price ? `<div class="plan-footer">
         <div class="price-row">${money(price.amountPaise)}<small>${escapeHTML(interval(price.interval))}</small></div>
-        <button type="button" class="${isPlus ? 'primary-btn' : 'tonal-btn'}" data-price="${escapeHTML(price.id)}">Choose plan</button>
+        <button type="button" class="${isPlus ? 'primary-btn' : 'tonal-btn'}" data-price="${escapeHTML(price.id)}">${isOwned ? 'Extend plan' : 'Choose plan'}</button>
       </div>` : ''}
     </article>`;
   }).join('');
@@ -260,7 +297,9 @@ async function homeView(version, mode = 'home') {
   }
 
   products = catalog.body.products || [];
-  const active = (sub.body?.subscriptions || []).find(s => s.status === 'active' && (!s.currentPeriodEnd || s.currentPeriodEnd > Date.now()));
+  const activeSubs = (sub.body?.subscriptions || []).filter(s => s.status === 'active' && (!s.currentPeriodEnd || s.currentPeriodEnd > Date.now()));
+  activeProductCodes = new Set(activeSubs.map(s => s.productCode).filter(Boolean));
+  const active = activeSubs[0] || null;
 
   const featuredBanner = !isCatalog ? `
     <section class="featured-card">
@@ -269,45 +308,54 @@ async function homeView(version, mode = 'home') {
           <span class="seal seal-peach seal-sm" aria-hidden="true">
             <span class="material-symbols-outlined">${active ? 'verified_user' : 'workspace_premium'}</span>
           </span>
-          <h2>${active ? escapeHTML(active.productName) : 'Billing & plan overview'}</h2>
+          <h2>${active ? escapeHTML(active.productName) : 'One hub for Bansify billing'}</h2>
         </div>
         <p>${active
-          ? (active.currentPeriodEnd ? 'Your plan is active until ' + escapeHTML(when(active.currentPeriodEnd)) + '.' : 'Your subscription is active across Bansify services.')
-          : 'Manage your Bansify Plus bundle, Drive storage and verified badge in one place.'}</p>
+          ? (active.currentPeriodEnd ? 'Active until ' + escapeHTML(when(active.currentPeriodEnd)) + ' · Entitlements are synced across your Bansify apps.' : 'Your subscription is active across Bansify services.')
+          : 'Upgrade storage, unlock a verified badge or join Bansify Plus with secure Razorpay checkout and instant activation.'}</p>
       </div>
-      <a class="tonal-btn" href="${active ? '#/account' : '#/plans'}">${active ? 'Review' : 'Explore'}</a>
+      <a class="tonal-btn" href="${active ? '#/account' : '#/billing'}">${active ? 'Manage' : 'Billing'}</a>
     </section>` : '';
 
   const shortcutsSection = !isCatalog ? `
     <div class="section-bar">
       <div>
         <h2>Quick access</h2>
-        <p class="muted">Common billing and account views for Bansify Pay.</p>
+        <p class="muted">Manage your subscriptions, entitlements and receipts.</p>
       </div>
     </div>
     <div class="card-grid shortcuts-grid">
       <a class="tile-card" href="#/account">
-        <span class="seal seal-purple seal-md" aria-hidden="true">
-          <span class="material-symbols-outlined">subscriptions</span>
-        </span>
+        <div class="tile-top">
+          <span class="seal seal-purple seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">subscriptions</span>
+          </span>
+          <span class="tile-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </div>
         <div>
           <h3>Subscriptions</h3>
           <p class="tile-desc">Active plans, renewals and expiry dates</p>
         </div>
       </a>
       <a class="tile-card" href="#/benefits">
-        <span class="seal seal-mint seal-md" aria-hidden="true">
-          <span class="material-symbols-outlined">verified</span>
-        </span>
+        <div class="tile-top">
+          <span class="seal seal-mint seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">verified</span>
+          </span>
+          <span class="tile-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </div>
         <div>
           <h3>Unlocked benefits</h3>
           <p class="tile-desc">Entitlements synced to Drive and Accounts</p>
         </div>
       </a>
       <a class="tile-card" href="#/billing">
-        <span class="seal seal-cyan seal-md" aria-hidden="true">
-          <span class="material-symbols-outlined">receipt_long</span>
-        </span>
+        <div class="tile-top">
+          <span class="seal seal-cyan seal-md" aria-hidden="true">
+            <span class="material-symbols-outlined">receipt_long</span>
+          </span>
+          <span class="tile-arrow material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+        </div>
         <div>
           <h3>Billing &amp; invoices</h3>
           <p class="tile-desc">Payment methods and Razorpay history</p>
@@ -319,7 +367,7 @@ async function homeView(version, mode = 'home') {
     <div class="section-bar">
       <div>
         <h2>${isCatalog ? 'Available plans' : 'Explore plans'}</h2>
-        <p class="muted">Transparent monthly pricing in INR with instant activation.</p>
+        <p class="muted">Transparent INR pricing with instant activation across Bansify.</p>
       </div>
       ${filterControlsHTML()}
     </div>
@@ -335,7 +383,7 @@ async function accountView(version) {
   const [subs, ent] = await Promise.all([api('/api/v1/me/subscriptions'), api('/api/v1/me/entitlements')]);
   if (version !== renderVersion) return;
   if (subs.status === 401 || ent.status === 401) {
-    view.innerHTML = signInPanel();
+    view.innerHTML = signInPanel('Sign in with your Bansify account to view active subscriptions and renewal dates.');
     return;
   }
   if (!subs.ok || !ent.ok) {
@@ -357,22 +405,20 @@ async function accountView(version) {
       </div>
       <a class="tonal-btn" href="#/plans">Browse plans</a>
     </div>
-    <div class="panel">
-      ${rows.length
-        ? rows.map(s => `<div class="list-row">
-            <div class="list-row-left">
-              <span class="seal seal-purple seal-sm" aria-hidden="true">
-                <span class="material-symbols-outlined">workspace_premium</span>
-              </span>
-              <div>
-                <div class="list-row-title">${escapeHTML(s.productName || s.productId)}</div>
-                <div class="list-row-meta">${s.currentPeriodEnd ? 'Access until ' + escapeHTML(when(s.currentPeriodEnd)) : 'No expiry date'}</div>
-              </div>
+    ${rows.length
+      ? `<div class="panel">${rows.map(s => `<div class="list-row">
+          <div class="list-row-left">
+            <span class="seal seal-purple seal-sm" aria-hidden="true">
+              <span class="material-symbols-outlined">workspace_premium</span>
+            </span>
+            <div>
+              <div class="list-row-title">${escapeHTML(s.productName || s.productId)}</div>
+              <div class="list-row-meta">${s.currentPeriodEnd ? 'Access until ' + escapeHTML(when(s.currentPeriodEnd)) : 'No expiry date'}</div>
             </div>
-            <span class="status-text ${s.status === 'active' ? 'ok' : ''}">${escapeHTML(s.status)}</span>
-          </div>`).join('')
-        : '<p class="muted">No subscriptions yet. Browse plans to get started.</p>'}
-    </div>
+          </div>
+          <span class="status-text ${s.status === 'active' ? 'ok' : ''}">${escapeHTML(s.status)}</span>
+        </div>`).join('')}</div>`
+      : statePanel('subscriptions', 'purple', 'No subscriptions yet', 'Choose a plan or add-on to unlock Bansify Plus, extra Drive storage or a verified badge.', '<a class="primary-btn" href="#/plans">Explore plans</a>')}
     <div class="section-bar">
       <div>
         <h2>Unlocked benefits</h2>
@@ -394,7 +440,7 @@ async function benefitsView(version) {
   const ent = await api('/api/v1/me/entitlements');
   if (version !== renderVersion) return;
   if (ent.status === 401) {
-    view.innerHTML = signInPanel();
+    view.innerHTML = signInPanel('Sign in with your Bansify account to inspect entitlements synced to Drive and Accounts.');
     return;
   }
   if (!ent.ok) {
@@ -403,22 +449,20 @@ async function benefitsView(version) {
   }
 
   const keys = Object.entries(ent.body.entitlements || {});
-  view.innerHTML = `<div class="panel">
-    ${keys.length
-      ? keys.map(([k, v]) => `<div class="list-row">
-          <div class="list-row-left">
-            <span class="seal seal-mint seal-sm" aria-hidden="true">
-              <span class="material-symbols-outlined">verified</span>
-            </span>
-            <div>
-              <div class="list-row-title"><code>${escapeHTML(k)}</code></div>
-              <div class="list-row-meta">Active entitlement</div>
-            </div>
+  view.innerHTML = keys.length
+    ? `<div class="panel">${keys.map(([k, v]) => `<div class="list-row">
+        <div class="list-row-left">
+          <span class="seal seal-mint seal-sm" aria-hidden="true">
+            <span class="material-symbols-outlined">verified</span>
+          </span>
+          <div>
+            <div class="list-row-title"><code>${escapeHTML(k)}</code></div>
+            <div class="list-row-meta">Active entitlement</div>
           </div>
-          <strong class="tabular">${escapeHTML(JSON.stringify(v))}</strong>
-        </div>`).join('')
-      : '<p class="muted">No benefits unlocked yet. Choose a plan to unlock extra Drive storage, Verified badge or Bansify Plus.</p><div class="panel-actions"><a class="primary-btn" href="#/plans">Explore plans</a></div>'}
-  </div>`;
+        </div>
+        <strong class="tabular">${escapeHTML(JSON.stringify(v))}</strong>
+      </div>`).join('')}</div>`
+    : statePanel('verified', 'mint', 'No benefits unlocked yet', 'Choose a plan to unlock extra Drive storage, Verified badge or Bansify Plus across your account.', '<a class="primary-btn" href="#/plans">Explore plans</a>');
 }
 
 async function billingView(version) {
@@ -451,7 +495,7 @@ async function billingView(version) {
   const box = document.querySelector('#history');
   if (!box) return;
   if (result.status === 401) {
-    box.innerHTML = `<p class="muted">Sign in to view your payment history and receipts.</p><div class="panel-actions"><a class="primary-btn" href="${signin()}">Sign in with Bansify</a></div>`;
+    box.outerHTML = signInPanel('Sign in with your Bansify account to view captured payments and receipts.');
     return;
   }
   const rows = result.ok ? (result.body.payments || []) : [];
@@ -538,7 +582,7 @@ async function checkoutView(price, version) {
   const result = await api('/api/v1/checkout', { method: 'POST', body: JSON.stringify({ priceId: price }) });
   if (version !== renderVersion) return;
   if (result.status === 401) {
-    view.innerHTML = `<a class="back-link" href="#/"><span class="material-symbols-outlined">arrow_back</span> Back to Home</a>${signInPanel()}`;
+    view.innerHTML = `<a class="back-link" href="#/"><span class="material-symbols-outlined">arrow_back</span> Back to Home</a>${signInPanel('Sign in with your Bansify account to complete checkout for this plan.')}`;
     return;
   }
   if (!result.ok) {
@@ -678,15 +722,6 @@ view.addEventListener('click', e => {
   const p = e.target.closest('[data-price]');
   if (p) {
     location.hash = '#/checkout?price=' + encodeURIComponent(p.dataset.price);
-  }
-});
-
-search.addEventListener('input', () => {
-  const el = document.querySelector('#cards');
-  if (el) {
-    el.innerHTML = renderProductCards();
-  } else if (search.value.trim()) {
-    location.hash = '#/plans';
   }
 });
 

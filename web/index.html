@@ -101,14 +101,22 @@
 
     <div class="workspace">
       <header class="topbar">
-        <div class="searchbar">
-          <button type="button" class="seal seal-surface seal-sm menu-trigger" id="menu-open" aria-label="Open menu" aria-controls="drawer" aria-expanded="false">
-            <span class="material-symbols-outlined">menu</span>
-          </button>
-          <span class="search-icon material-symbols-outlined" aria-hidden="true">search</span>
-          <input id="search" type="search" aria-label="Search plans and invoices" placeholder="Search plans &amp; billing (Ctrl+K)" autocomplete="off">
-          <a class="seal seal-primary seal-sm avatar-trigger" id="account-fallback" href="#/account" aria-label="Your account">B</a>
-          <bansify-account-menu size="40" auto-sso hidden></bansify-account-menu>
+        <div class="topbar-inner">
+          <div class="topbar-left">
+            <button type="button" class="seal seal-surface seal-sm menu-trigger" id="menu-open" aria-label="Open navigation menu" aria-controls="drawer" aria-expanded="false">
+              <span class="material-symbols-outlined">menu</span>
+            </button>
+            <a class="topbar-brand" href="#/">
+              <span class="topbar-name">Bansify Pay</span>
+            </a>
+          </div>
+          <div class="topbar-right">
+            <a class="icon-circle topbar-action" href="#/billing" aria-label="Billing and invoices" title="Billing &amp; invoices">
+              <span class="material-symbols-outlined">receipt_long</span>
+            </a>
+            <a class="seal seal-primary seal-sm avatar-trigger" id="account-fallback" href="#/account" aria-label="Your account">B</a>
+            <bansify-account-menu size="40" auto-sso hidden></bansify-account-menu>
+          </div>
         </div>
       </header>
 
