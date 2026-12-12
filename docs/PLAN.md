@@ -11,27 +11,33 @@ code is merged.
 - [x] Entitlements read: service (`/api/v1/entitlements/:userId`) and user (`/api/v1/me/entitlements`)
 - [x] Seed catalog: Bansify Plus, Verified badge, Drive +100 GB
 - [x] Static landing page on Pages showing the live catalog
+- [x] Login through Bansify Accounts SSO (`pay` trusted as a first-party redirect)
 
-## Phase 2 — Checkout (next)
+## Phase 2 — Checkout (code done, awaiting keys)
 
-- [x] `POST /api/v1/checkout` — creates an order and returns a checkout URL
+- [x] `POST /api/v1/checkout` — creates an order and returns Razorpay Checkout options
 - [x] Test provider (`PROVIDER=mock`): order → settle → subscription → entitlements, no money
 - [x] `PAY_INTERNAL_TOKEN` generated and installed on the Worker
-- [x] Billing portal view: subscriptions and unlocked entitlements
+- [x] Billing portal view: subscriptions and unlocked entitlements, payment history
+- [x] Razorpay order creation (`POST /orders`) with our own amount/currency
+- [x] Razorpay Checkout on the pay page (script loaded only when checkout starts)
+- [x] Return page `#/paid` — "payment received, activating…" (no entitlement granted here)
+- [x] Checkout signature verification + amount/currency read-back before granting
 - [ ] Razorpay **test mode** keys wired as Worker secrets
-- [ ] Razorpay order creation + hosted checkout (replaces the mock link)
-- [ ] `/pay/return` page — "payment received, activating…" (no entitlement granted here)
+- [ ] Live test payment end to end (test UPI/card), then live keys
 - [ ] Invoices list in the portal, cancel flow
 
-Exit criteria: a payment completes end to end and the row lands in `payments`.
+Exit criteria: a paid order lands in `payments`, opens a subscription and grants its entitlements.
 
-## Phase 3 — Webhooks and entitlements
+## Phase 3 — Webhooks and entitlements (code done)
 
-- [ ] `POST /api/v1/webhooks/razorpay` with HMAC signature verification
-- [ ] Idempotent event storage in `webhook_events`
+- [x] `POST /api/v1/webhooks/razorpay` with HMAC signature verification
+- [x] Idempotent event storage in `webhook_events`; a failed event stays retryable
+- [x] `payment.captured` settles exactly once; `payment.failed` marks the order failed
+- [x] Grant entitlements from the paid order; renewals extend the same subscription
 - [ ] Subscription state machine: `created → active → past_due → halted → cancelled`
-- [ ] Grant/revoke entitlements from subscription state
-- [ ] Replay-safe: same event twice changes nothing
+- [ ] Revoke entitlements when a subscription lapses
+- [ ] Register the webhook URL + secret in the Razorpay dashboard
 
 Exit criteria: a test webhook grants `drive.storage.extra_gb = 100`, a cancellation removes it.
 
@@ -58,3 +64,4 @@ Exit criteria: buying the add-on changes what the product actually allows, withi
 2. Refund window and policy text (legal review).
 3. Does Plus include the badge and storage, or are they always separate add-ons?
 4. Business entity details for the invoice header (GSTIN, address).
+5. Razorpay account: test keys only for now, or live keys with KYC complete?
