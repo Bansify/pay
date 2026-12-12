@@ -1,0 +1,26 @@
+/* Bansify design system - icon base rules used across every screen.
+   Google Fonts & Material Symbols are loaded directly via <link> in index.html
+   to avoid CSS @import waterfalls in Android WebView. */
+
+.material-symbols-outlined,
+.material-symbols-rounded,
+.material-symbols-sharp,
+.material-icons {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+}
+
+.icon-sm {
+  font-size: 18px;
+}
+
+.icon-md {
+  font-size: 20px;
+}

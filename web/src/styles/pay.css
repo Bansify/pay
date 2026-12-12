@@ -6,6 +6,12 @@
   --drawer-width: 286px;
   --drawer-rail: 84px;
   --motion-fast: 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  --hairline: rgba(122, 119, 135, 0.28);
+  --hairline: color-mix(in srgb, var(--bansify-outline-variant) 38%, transparent);
+}
+
+[data-theme="dark"] {
+  --hairline: rgba(145, 142, 158, 0.24);
   --hairline: color-mix(in srgb, var(--bansify-outline-variant) 38%, transparent);
 }
 
@@ -171,6 +177,7 @@ code {
 /* ── App Layout & Responsive Drawer / Sidebar ───────────────────────────── */
 
 .layout {
+  min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   background: var(--bansify-surface);
@@ -178,7 +185,10 @@ code {
 
 .drawer-backdrop {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   z-index: 40;
   background: rgba(6, 5, 10, 0.58);
   opacity: 0;
@@ -754,15 +764,18 @@ a.tile-card:hover .tile-arrow {
 }
 
 .tier-card:hover {
+  border-color: rgba(145, 142, 158, 0.45);
   border-color: color-mix(in srgb, var(--bansify-outline) 50%, transparent);
 }
 
 .tier-card.is-selected {
   border-color: var(--bansify-primary);
+  background: rgba(75, 70, 200, 0.14);
   background: color-mix(in srgb, var(--bansify-primary-container) 14%, var(--bansify-surface-container));
 }
 
 .tier-card.is-selected:hover {
+  background: rgba(75, 70, 200, 0.18);
   background: color-mix(in srgb, var(--bansify-primary-container) 18%, var(--bansify-surface-container));
 }
 
@@ -1044,7 +1057,9 @@ a.tile-card:hover .tile-arrow {
 }
 
 .mock-profile-card.is-plus {
+  border-color: rgba(124, 120, 255, 0.52);
   border-color: color-mix(in srgb, var(--bansify-primary) 55%, transparent);
+  background: rgba(75, 70, 200, 0.11);
   background: color-mix(in srgb, var(--bansify-primary-container) 11%, var(--bansify-surface-container));
 }
 
@@ -1376,6 +1391,7 @@ a.tile-card:hover .tile-arrow {
 
 .notice.error {
   color: var(--bansify-error);
+  background: rgba(186, 26, 26, 0.16);
   background: color-mix(in srgb, var(--bansify-error-container) 28%, var(--bansify-surface-container));
 }
 
@@ -1417,6 +1433,7 @@ a.tile-card:hover .tile-arrow {
   .drawer {
     position: sticky;
     top: 0;
+    height: 100vh;
     height: 100dvh;
     width: var(--drawer-width);
     transform: none;

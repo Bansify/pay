@@ -1,40 +1,23 @@
 /**
- * Minimal local dev/preview server for Bansify Pay.
+ * Local dev/preview server for Bansify Pay.
  *
- * Runs the unmodified production Worker (`src/index.ts`), applies the real SQL
- * migrations (`migrations/*.sql`) to an in-memory SQLite D1 adapter, and serves
- * the unmodified static frontend from `web/` on port 3000.
+ * Runs the unmodified production Cloudflare Worker (`src/index.ts`), applies
+ * the real SQL migrations (`migrations/*.sql`) to an in-memory SQLite D1
+ * adapter, and mounts Vite's dev middleware (`vite.config.ts`) on port 3000.
  */
 
 import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { build } from 'esbuild';
+import { createServer as createViteServer } from 'vite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const WEB_DIR = path.join(ROOT, 'web');
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.ico': 'image/x-icon',
-  '.xml': 'application/xml; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8',
-};
 
 function createD1Adapter(sqlite) {
   function normalizeParam(value) {
@@ -157,6 +140,16 @@ async function start() {
   const worker = await loadWorker();
   const db = await createDatabase();
 
+  const vite = await createViteServer({
+    configFile: path.join(ROOT, 'vite.config.ts'),
+    server: {
+      middlewareMode: true,
+      hmr: false,
+      allowedHosts: true,
+    },
+    appType: 'spa',
+  });
+
   const env = {
     DB: db,
     ENVIRONMENT: process.env.ENVIRONMENT || 'development',
@@ -206,33 +199,32 @@ async function start() {
         return;
       }
 
-      const safeRelPath = path.normalize(pathname === '/' ? '/index.html' : pathname).replace(/^(\.\.[/\\])+/, '');
-      let filePath = path.join(WEB_DIR, safeRelPath);
-      let fileStats = await stat(filePath).catch(() => null);
-      if (!fileStats || fileStats.isDirectory()) {
-        filePath = path.join(WEB_DIR, 'index.html');
-        fileStats = await stat(filePath).catch(() => null);
-      }
-
-      if (!fileStats) {
-        res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-        res.end('Not found');
-        return;
-      }
-
-      const ext = path.extname(filePath).toLowerCase();
-      const content = await readFile(filePath);
-      res.writeHead(200, { 'content-type': MIME_TYPES[ext] || 'application/octet-stream' });
-      res.end(content);
+      vite.middlewares(req, res, (err) => {
+        if (err) {
+          vite.ssrFixStacktrace(err);
+          console.error('[preview-server] Vite middleware error:', err);
+          if (!res.headersSent) {
+            res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
+            res.end('Internal server error');
+          }
+          return;
+        }
+        if (!res.headersSent) {
+          res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+          res.end('Not found');
+        }
+      });
     } catch (err) {
       console.error('[preview-server] Request error:', err);
-      res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ error: 'server_error' }));
+      if (!res.headersSent) {
+        res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ error: 'server_error' }));
+      }
     }
   });
 
   server.listen(PORT, HOST, () => {
-    console.log(`[bansify-pay] Local preview listening on http://${HOST}:${PORT}`);
+    console.log(`[bansify-pay] Vite + Worker preview listening on http://${HOST}:${PORT}`);
   });
 }
 

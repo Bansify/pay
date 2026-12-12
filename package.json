@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/preview-server.mjs",
-    "build": "tsc --noEmit && rm -rf dist && cp -r web dist",
-    "lint": "tsc --noEmit",
+    "build": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit && vite build",
+    "lint": "tsc --noEmit && tsc -p tsconfig.web.json --noEmit",
     "deploy": "wrangler deploy",
     "test": "node --test tests/*.test.mjs"
   },
@@ -15,5 +15,13 @@
     "miniflare": "^4.20260730.0",
     "typescript": "~5.8.2",
     "wrangler": "^4.151.3"
+  },
+  "dependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.2"
   }
 }

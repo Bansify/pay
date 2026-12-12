@@ -1,0 +1,92 @@
+export interface PriceItem {
+  id: string;
+  amountPaise: number;
+  currency: string;
+  interval: 'month' | 'year' | 'once' | string;
+  intervalCount?: number;
+}
+
+export interface ProductItem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  kind?: string;
+  prices: PriceItem[];
+}
+
+export interface SubscriptionItem {
+  id: string;
+  productId: string;
+  productCode?: string;
+  productName?: string;
+  status: string;
+  currentPeriodEnd?: number | null;
+}
+
+export interface PaymentItem {
+  id: string;
+  amountPaise: number;
+  status: string;
+  createdAt: number;
+  providerPaymentId?: string;
+}
+
+export interface BansifyUser {
+  id?: string;
+  first_name?: string;
+  last_name?: string;
+  name?: string;
+  username?: string;
+  email?: string;
+  avatar_url?: string;
+  avatar?: string;
+  picture?: string;
+}
+
+export interface BansifySession {
+  authenticated: boolean;
+  user: BansifyUser | null;
+}
+
+export interface RazorpayCheckoutPayload {
+  keyId: string;
+  razorpayOrderId: string;
+  amountPaise: number;
+  currency: string;
+  name: string;
+  description: string;
+  prefill?: Record<string, string>;
+  notes?: Record<string, string>;
+  priceId?: string;
+}
+
+export interface CheckoutApiResponse {
+  provider?: string;
+  checkout?: RazorpayCheckoutPayload;
+  checkoutUrl?: string;
+  order?: { id: string };
+  error?: string;
+}
+
+export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing';
+
+export type SealTone = 'blue' | 'purple' | 'mint' | 'peach' | 'cyan' | 'rose' | 'primary' | 'surface';
+
+export interface PageHeaderConfig {
+  icon: string;
+  tone: SealTone;
+  title: string;
+  subtitle: string;
+}
+
+export type PreviewCompareMode = 'both' | 'free' | 'plus';
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => {
+      open: () => void;
+      on: (event: string, handler: (response: { error?: { description?: string } }) => void) => void;
+    };
+  }
+}
