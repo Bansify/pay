@@ -582,6 +582,12 @@ export default {
         return await handleProducts(env, request);
       }
 
+      if (path === '/api/v1/me' && request.method === 'GET') {
+        const user = await currentUser(request, env);
+        if (!user) return json({ error: 'unauthenticated' }, 401, {}, request);
+        return json({ authenticated: true, user }, 200, {}, request);
+      }
+
       const serviceMatch = path.match(/^\/api\/v1\/entitlements\/([\w.:-]+)$/);
       if (serviceMatch && request.method === 'GET') {
         if (!internalAuthorised(request, env)) return json({ error: 'forbidden' }, 403, {}, request);

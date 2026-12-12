@@ -28,7 +28,7 @@
   </script>
 </head>
 <body><div class="app">
-<header><div class="searchbar"><a class="icon-button" href="#/" aria-label="Plans"><span class="material-symbols-outlined">menu</span></a><input id="search" type="search" aria-label="Search plans" placeholder="Search plans & invoices"><a class="avatar" href="#/account" aria-label="Your account">B</a></div>
+<header><div class="searchbar"><a class="icon-button" href="#/" aria-label="Plans"><span class="material-symbols-outlined">menu</span></a><input id="search" type="search" aria-label="Search plans" placeholder="Search plans & invoices"><a class="avatar" id="account-fallback" href="#/account" aria-label="Your account">B</a><bansify-account-menu size="40" auto-sso hidden></bansify-account-menu></div>
 <div class="context"><div class="context-title"><span class="brand-icon material-symbols-outlined">workspace_premium</span><div><h1>Bansify Pay</h1><p>Plans, storage & billing hub</p></div></div><a class="invoice-link" href="#/billing"><span class="material-symbols-outlined">receipt_long</span> Invoices</a></div></header>
 <main id="view" aria-live="polite"></main>
 <nav class="bottom-nav" aria-label="Main navigation"><a href="#/" data-nav="plans"><span class="material-symbols-outlined">workspace_premium</span>Plans</a><a href="#/account" data-nav="account"><span class="material-symbols-outlined">account_circle</span>Account</a><a href="#/billing" data-nav="billing"><span class="material-symbols-outlined">receipt_long</span>Billing</a></nav>

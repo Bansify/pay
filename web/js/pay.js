@@ -1,6 +1,25 @@
 const view = document.querySelector('#view');
 const search = document.querySelector('#search');
+const ACCOUNTS_ORIGIN = 'https://accounts.bansify.com';
+const fallbackAvatar = document.querySelector('#account-fallback');
+const accountMenuEl = document.querySelector('bansify-account-menu');
+let session = { authenticated: false, user: null };
 let products = [], filter = 'All plans', renderVersion = 0;
+
+/* The shared Accounts widget renders the avatar (and a Sign in pill when signed out),
+ * so pay does not draw a second, slightly different account menu. It fetches
+ * /auth/me itself with credentials and CORS is allowed for pay.bansify.com. */
+document.addEventListener('bansify-session', event => {
+  session = event.detail || { authenticated: false, user: null };
+  if (fallbackAvatar && session.user) fallbackAvatar.hidden = true;
+  if (session.authenticated && location.hash.startsWith('#/account')) route();
+});
+import(ACCOUNTS_ORIGIN + '/widget/account-menu.js')
+  .then(() => {
+    if (accountMenuEl) accountMenuEl.hidden = false;
+    if (fallbackAvatar) fallbackAvatar.hidden = true;
+  })
+  .catch(() => { /* keep the plain avatar link as the fallback */ });
 const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money = n => new Intl.NumberFormat('en-IN', {style:'currency', currency:'INR', maximumFractionDigits: Number(n)%100 ? 2 : 0}).format(Number(n)/100);
 const interval = s => ({month:'/mo',year:'/yr',once:' once'}[s] || '');
@@ -30,7 +49,7 @@ function loadRazorpay() {
 function cards(){const q=search.value.trim().toLowerCase(); const shown=products.filter(p=>(filter==='All plans'||(filter==='Bundles'&&p.code==='bansify_plus')||(filter==='Storage'&&p.code==='drive_storage_100')||(filter==='Add-ons'&&p.kind==='addon')) && (p.name+' '+(p.description||'')).toLowerCase().includes(q));
 return shown.length ? shown.map((p,i)=>{const price=p.prices?.[0];return `<article class="card ${p.code==='bansify_plus'?'featured':''}"><span class="card-icon material-symbols-outlined">${p.code==='drive_storage_100'?'cloud':p.code==='verified_badge'?'verified':'auto_awesome'}</span><div><h3>${escapeHTML(p.name)}</h3><p class="muted">${escapeHTML(p.description||'')}</p></div>${price?`<div class="price">${money(price.amountPaise)}<small>${escapeHTML(interval(price.interval))}</small></div><button class="button" data-price="${escapeHTML(price.id)}">Choose plan</button>`:''}</article>`}).join(''):'<div class="notice">No plans match your search.</div>';}
 async function plans(version){setNav('plans');view.innerHTML='<div class="notice">Loading plans…</div>';const [catalog,sub]=await Promise.all([api('/api/v1/products'),api('/api/v1/me/subscriptions')]);if(version!==renderVersion)return;if(!catalog.ok){view.innerHTML=fail('Plans are temporarily unavailable. Please try again later.');return;} products=catalog.body.products||[];const active=(sub.body.subscriptions||[]).find(s=>s.status==='active'&&(!s.currentPeriodEnd||s.currentPeriodEnd>Date.now())); view.innerHTML=`<div class="chips">${['All plans','Bundles','Storage','Add-ons'].map(x=>`<button class="chip ${x===filter?'active':''}" data-filter="${x}">${x}</button>`).join('')}</div><section class="hero"><span class="eyebrow">${active?'Active plan':'Your Bansify account'}</span><h2>${active?escapeHTML(active.productName):'Everything in one place'}</h2><p class="muted">${active?(active.currentPeriodEnd?'Access until '+escapeHTML(when(active.currentPeriodEnd)):'Your plan is active.'):'Explore plans and add-ons for your Bansify services.'}</p><a class="button secondary" href="#/account">${active?'View your account':'View subscriptions'}</a></section><div class="section-heading"><div><h2>Explore plans</h2><p class="muted">Pick only the Bansify services you need.</p></div></div><div class="cards" id="cards">${cards()}</div>`;}
-async function account(version){setNav('account');view.innerHTML='<div class="notice">Loading your account…</div>';const [subs,ent]=await Promise.all([api('/api/v1/me/subscriptions'),api('/api/v1/me/entitlements')]);if(version!==renderVersion)return;if(subs.status===401||ent.status===401){view.innerHTML=`<h2 class="page-title">Your account</h2>${SIGN_IN_PANEL}`;return}if(!subs.ok||!ent.ok){view.innerHTML=fail('Could not load your account. Please try again.');return}const rows=subs.body.subscriptions||[], keys=Object.entries(ent.body.entitlements||{}); view.innerHTML=`<h2 class="page-title">Your account</h2><div class="section-heading"><h2>Subscriptions</h2></div><div class="stack">${rows.length?rows.map(s=>`<div class="panel"><div class="row"><h3>${escapeHTML(s.productName||s.productId)}</h3><span class="badge">${escapeHTML(s.status)}</span></div><p class="muted">${s.currentPeriodEnd?'Access until '+escapeHTML(when(s.currentPeriodEnd)):'No expiry date'}</p></div>`).join(''):'<div class="notice">No subscriptions yet. Browse plans to get started.</div>'}</div><div class="section-heading"><h2>Unlocked benefits</h2></div><div class="panel">${keys.length?keys.map(([k,v])=>`<div class="summary"><code>${escapeHTML(k)}</code><strong>${escapeHTML(JSON.stringify(v))}</strong></div>`).join(''):'<p class="muted">No benefits unlocked yet.</p>'}</div>`;}
+async function account(version){setNav('account');view.innerHTML='<div class="notice">Loading your account…</div>';const [subs,ent]=await Promise.all([api('/api/v1/me/subscriptions'),api('/api/v1/me/entitlements')]);if(version!==renderVersion)return;if(subs.status===401||ent.status===401){view.innerHTML=`<h2 class="page-title">Your account</h2>${SIGN_IN_PANEL}`;return}if(!subs.ok||!ent.ok){view.innerHTML=fail('Could not load your account. Please try again.');return}const rows=subs.body.subscriptions||[], keys=Object.entries(ent.body.entitlements||{}); const who=session.user?`<p class="muted">Signed in as ${escapeHTML(session.user.email||session.user.username||'')}</p>`:''; view.innerHTML=`<h2 class="page-title">Your account</h2>${who}<div class="section-heading"><h2>Subscriptions</h2></div><div class="stack">${rows.length?rows.map(s=>`<div class="panel"><div class="row"><h3>${escapeHTML(s.productName||s.productId)}</h3><span class="badge">${escapeHTML(s.status)}</span></div><p class="muted">${s.currentPeriodEnd?'Access until '+escapeHTML(when(s.currentPeriodEnd)):'No expiry date'}</p></div>`).join(''):'<div class="notice">No subscriptions yet. Browse plans to get started.</div>'}</div><div class="section-heading"><h2>Unlocked benefits</h2></div><div class="panel">${keys.length?keys.map(([k,v])=>`<div class="summary"><code>${escapeHTML(k)}</code><strong>${escapeHTML(JSON.stringify(v))}</strong></div>`).join(''):'<p class="muted">No benefits unlocked yet.</p>'}</div>`;}
 
 async function billing(version){
   setNav('billing');
