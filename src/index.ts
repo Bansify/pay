@@ -31,6 +31,9 @@ export interface Env {
   RAZORPAY_WEBHOOK_SECRET?: string;
 }
 
+import { resolveSession } from './session';
+import type { AccountsUser } from './session';
+
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
 
 function corsHeaders(request?: Request): Record<string, string> {
@@ -58,11 +61,23 @@ function trustedBrowserOrigin(origin: string, appDomain = 'bansify.com'): boolea
   }
 }
 
-function json(data: unknown, status = 200, extra: Record<string, string> = {}, request?: Request): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...corsHeaders(request), ...extra },
+function json(
+  data: unknown,
+  status = 200,
+  extra: Record<string, string | string[]> = {},
+  request?: Request,
+): Response {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    ...corsHeaders(request),
   });
+  for (const [key, value] of Object.entries(extra)) {
+    // Several Set-Cookie headers cannot be joined: each cookie needs its own header.
+    if (Array.isArray(value)) value.forEach((entry) => headers.append(key, entry));
+    else headers.set(key, value);
+  }
+  return new Response(JSON.stringify(data), { status, headers });
 }
 
 const now = () => Date.now();
@@ -133,16 +148,24 @@ async function loadSubscriptions(env: Env, userId: string): Promise<Array<Record
   }));
 }
 
-interface AccountsUser {
-  id: string;
-  email?: string;
-  name?: string;
-}
-
 /**
  * Resolves the caller through Bansify Accounts. The Accounts response is the only source of
  * identity: a forwarded cookie or bearer token is never parsed or trusted locally.
  */
+/** Resolve the caller, or hand back the 503 the route should return as-is. */
+async function sessionOrResponse(
+  request: Request,
+  env: Env,
+): Promise<{ user: AccountsUser | null; cookies: string[] } | Response> {
+  const session = await resolveSession(request, env);
+  // A broken Accounts is not a signed-out user.
+  if (session.status === 'unavailable') return json({ error: 'auth_unavailable' }, 503, {}, request);
+  return {
+    user: session.status === 'ok' ? session.user : null,
+    cookies: session.setCookies,
+  };
+}
+
 async function currentUser(request: Request, env: Env): Promise<AccountsUser | null> {
   const authorization = request.headers.get('authorization');
   const cookie = request.headers.get('cookie');
@@ -622,9 +645,11 @@ export default {
       }
 
       if (path === '/api/v1/me' && request.method === 'GET') {
-        const user = await currentUser(request, env);
-        if (!user) return json({ error: 'unauthenticated' }, 401, {}, request);
-        return json({ authenticated: true, user }, 200, {}, request);
+        const auth = await sessionOrResponse(request, env);
+        if (auth instanceof Response) return auth;
+        const user = auth.user;
+        if (!user) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
+        return json({ authenticated: true, user }, 200, { 'set-cookie': auth.cookies }, request);
       }
 
       const serviceMatch = path.match(/^\/api\/v1\/entitlements\/([\w.:-]+)$/);
@@ -635,20 +660,26 @@ export default {
       }
 
       if (path === '/api/v1/me/entitlements' && request.method === 'GET') {
-        const userId = await currentUserId(request, env);
-        if (!userId) return json({ error: 'unauthenticated' }, 401, {}, request);
+        const auth = await sessionOrResponse(request, env);
+        if (auth instanceof Response) return auth;
+        const userId = auth.user?.id ?? null;
+        if (!userId) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
         return json({ userId, entitlements: await loadEntitlements(env, userId) }, 200, {}, request);
       }
 
       if (path === '/api/v1/me/subscriptions' && request.method === 'GET') {
-        const userId = await currentUserId(request, env);
-        if (!userId) return json({ error: 'unauthenticated' }, 401, {}, request);
+        const auth = await sessionOrResponse(request, env);
+        if (auth instanceof Response) return auth;
+        const userId = auth.user?.id ?? null;
+        if (!userId) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
         return json({ userId, subscriptions: await loadSubscriptions(env, userId) }, 200, {}, request);
       }
 
       if (path === '/api/v1/me/payments' && request.method === 'GET') {
-        const userId = await currentUserId(request, env);
-        if (!userId) return json({ error: 'unauthenticated' }, 401, {}, request);
+        const auth = await sessionOrResponse(request, env);
+        if (auth instanceof Response) return auth;
+        const userId = auth.user?.id ?? null;
+        if (!userId) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
         const { results } = await env.DB.prepare(
           `SELECT id, provider_payment_id, amount_paise, currency, status, created_at
              FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`,
@@ -675,8 +706,10 @@ export default {
       }
 
       if (path === '/api/v1/checkout' && request.method === 'POST') {
-        const user = await currentUser(request, env);
-        if (!user) return json({ error: 'unauthenticated' }, 401, {}, request);
+        const auth = await sessionOrResponse(request, env);
+        if (auth instanceof Response) return auth;
+        const user = auth.user;
+        if (!user) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
 
         const body = (await request.json().catch(() => null)) as { priceId?: string } | null;
         const priceId = typeof body?.priceId === 'string' ? body.priceId.trim() : '';
@@ -735,13 +768,15 @@ export default {
         return json({
           provider: 'mock',
           order: orderSummary(id, price),
-          checkoutUrl: `https://pay.${env.APP_DOMAIN}/#/pay?${q.toString()}`,
+          checkoutUrl: `${new URL(request.url).origin}/#/pay?${q.toString()}`,
         }, 200, {}, request);
       }
 
       if (path === '/api/v1/payments/verify' && request.method === 'POST') {
-        const user = await currentUser(request, env);
-        if (!user) return json({ error: 'unauthenticated' }, 401, {}, request);
+        const auth = await sessionOrResponse(request, env);
+        if (auth instanceof Response) return auth;
+        const user = auth.user;
+        if (!user) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
         if (!env.RAZORPAY_KEY_SECRET) return json({ error: 'provider_not_configured' }, 503, {}, request);
 
         const body = (await request.json().catch(() => null)) as
@@ -803,8 +838,10 @@ export default {
         // The owner of the order may settle it; the service token may settle anything (for tests).
         const asService = internalAuthorised(request, env);
         if (!asService) {
-          const userId = await currentUserId(request, env);
-          if (!userId) return json({ error: 'unauthenticated' }, 401, {}, request);
+          const auth = await sessionOrResponse(request, env);
+          if (auth instanceof Response) return auth;
+          const userId = auth.user?.id ?? null;
+          if (!userId) return json({ error: 'unauthenticated' }, 401, { 'set-cookie': auth.cookies }, request);
           if (userId !== order.user_id) return json({ error: 'forbidden' }, 403, {}, request);
         }
 
