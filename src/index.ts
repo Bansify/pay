@@ -146,6 +146,8 @@ interface AccountsUser {
 async function currentUser(request: Request, env: Env): Promise<AccountsUser | null> {
   const authorization = request.headers.get('authorization');
   const cookie = request.headers.get('cookie');
+  const authuser =
+    request.headers.get('x-bansify-authuser') ?? request.headers.get('x-gothwad-authuser');
   if (!authorization && !cookie) return null;
 
   const upstream = await fetch(`${env.AUTH_HUB_URL}/api/auth/me`, {
@@ -154,6 +156,7 @@ async function currentUser(request: Request, env: Env): Promise<AccountsUser | n
       accept: 'application/json',
       ...(authorization ? { authorization } : {}),
       ...(cookie ? { cookie } : {}),
+      ...(authuser ? { 'x-bansify-authuser': authuser } : {}),
     },
   }).catch(() => null);
 
