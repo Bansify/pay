@@ -69,7 +69,7 @@ export interface CheckoutApiResponse {
   error?: string;
 }
 
-export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing';
+export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing' | 'settings';
 
 export type SealTone = 'blue' | 'purple' | 'mint' | 'peach' | 'cyan' | 'rose' | 'primary' | 'surface';
 
@@ -81,6 +81,22 @@ export interface PageHeaderConfig {
 }
 
 export type PreviewCompareMode = 'both' | 'free' | 'plus';
+
+export type ThemeMode = 'dark' | 'light' | 'system';
+export type AccentColor = 'indigo' | 'blue' | 'emerald' | 'rose';
+export type SealShape = 'seal' | 'squircle' | 'circle';
+export type IconStyle = 'outlined' | 'filled';
+export type MotionMode = 'full' | 'reduced';
+export type TextSize = 'default' | 'large';
+
+export interface AppPreferences {
+  theme: ThemeMode;
+  accent: AccentColor;
+  sealShape: SealShape;
+  iconStyle: IconStyle;
+  motion: MotionMode;
+  textSize: TextSize;
+}
 
 declare global {
   interface Window {

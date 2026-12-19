@@ -1,14 +1,15 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { BansifySession, NavKey, PageHeaderConfig } from '../types';
+import { QuickSearch } from './QuickSearch';
 
 interface AppShellProps {
   activeNav: NavKey;
   header: PageHeaderConfig;
   session: BansifySession;
-  theme: 'dark' | 'light';
+  hasPlus: boolean;
+  hasVerifiedBadge: boolean;
   widgetReady: boolean;
   drawerOpen: boolean;
-  onToggleTheme: () => void;
   onOpenMenu: () => void;
   onToggleDrawer: () => void;
   onCloseDrawer: () => void;
@@ -21,22 +22,35 @@ const NAV_ITEMS: Array<{ key: NavKey; href: string; icon: string; label: string 
   { key: 'account', href: '#/account', icon: 'subscriptions', label: 'Subscriptions' },
   { key: 'benefits', href: '#/benefits', icon: 'verified', label: 'Unlocked benefits' },
   { key: 'billing', href: '#/billing', icon: 'receipt_long', label: 'Billing & invoices' },
+  { key: 'settings', href: '#/settings', icon: 'settings', label: 'Settings' },
 ];
 
 export function AppShell({
   activeNav,
   header,
   session,
-  theme,
+  hasPlus,
+  hasVerifiedBadge,
   widgetReady,
   drawerOpen,
-  onToggleTheme,
   onOpenMenu,
   onToggleDrawer,
   onCloseDrawer,
   children,
 }: AppShellProps) {
   const widgetHostRef = useRef<HTMLDivElement | null>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen(prev => !prev);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     const host = widgetHostRef.current;
@@ -59,7 +73,16 @@ export function AppShell({
     : 'Bansify Account';
   const emailText = user ? (user.email || user.username || 'Signed in') : 'Sign in to manage plans';
   const initial = (fullName || emailText || 'B').trim().slice(0, 1).toUpperCase() || 'B';
-  const hideFallbackAvatar = widgetReady || Boolean(session.user);
+  const rawAvatar = user ? (user.avatar_url || user.avatar || user.picture || '') : '';
+  const avatarUrl = typeof rawAvatar === 'string' && /^https:\/\//i.test(rawAvatar) ? rawAvatar : '';
+  const hideFallbackAvatar = widgetReady;
+  const showPlusRing = hasPlus || hasVerifiedBadge;
+
+  const avatarContent = avatarUrl ? (
+    <img src={avatarUrl} alt={fullName} referrerPolicy="no-referrer" />
+  ) : (
+    initial
+  );
 
   return (
     <>
@@ -107,26 +130,34 @@ export function AppShell({
           <div className="drawer-footer">
             <div className="profile-card">
               <a className="profile-link" href="#/account" id="drawer-profile-link" onClick={onCloseDrawer}>
-                <span className="seal seal-primary seal-sm" id="drawer-avatar" aria-hidden="true">
-                  {initial}
+                <span
+                  className={`profile-avatar-wrap ${showPlusRing ? 'has-plus-ring' : ''}`}
+                  id="drawer-avatar-wrap"
+                >
+                  <span
+                    className={`profile-avatar-ring ${showPlusRing ? 'plus-ring' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span className="profile-avatar-circle" id="drawer-avatar" aria-hidden="true">
+                    {avatarContent}
+                  </span>
                 </span>
                 <span className="profile-meta">
-                  <span className="profile-name" id="drawer-name">{fullName}</span>
+                  <span className="profile-name-row">
+                    <span className="profile-name" id="drawer-name">{fullName}</span>
+                    {hasVerifiedBadge && (
+                      <span
+                        className="material-symbols-outlined verified-tick verified-tick-sm"
+                        title="Verified Bansify account"
+                        aria-label="Verified"
+                      >
+                        verified
+                      </span>
+                    )}
+                  </span>
                   <span className="profile-email" id="drawer-email">{emailText}</span>
                 </span>
               </a>
-              <button
-                type="button"
-                className="icon-circle theme-toggle"
-                id="theme-toggle"
-                aria-label="Switch color theme"
-                title="Switch theme"
-                onClick={onToggleTheme}
-              >
-                <span className="material-symbols-outlined" id="theme-icon">
-                  {theme === 'dark' ? 'light_mode' : 'dark_mode'}
-                </span>
-              </button>
             </div>
           </div>
         </aside>
@@ -137,7 +168,7 @@ export function AppShell({
               <div className="topbar-left">
                 <button
                   type="button"
-                  className="seal seal-surface seal-sm menu-trigger"
+                  className="seal seal-blue seal-sm menu-trigger"
                   id="menu-open"
                   aria-label="Open navigation menu"
                   aria-controls="drawer"
@@ -151,25 +182,49 @@ export function AppShell({
                 </a>
               </div>
               <div className="topbar-right">
-                <a
-                  className="icon-circle topbar-action"
-                  href="#/billing"
-                  aria-label="Billing and invoices"
-                  title="Billing & invoices"
-                >
-                  <span className="material-symbols-outlined">receipt_long</span>
-                </a>
+                <div className="topbar-actions-group" role="group" aria-label="Quick actions">
+                  <button
+                    type="button"
+                    className="topbar-group-btn"
+                    id="topbar-search"
+                    aria-label="Search Bansify Pay"
+                    title="Search (Ctrl+K)"
+                    onClick={() => setSearchOpen(true)}
+                  >
+                    <span className="material-symbols-outlined">search</span>
+                  </button>
+                  <a
+                    className={`topbar-group-btn ${activeNav === 'settings' ? 'is-active' : ''}`}
+                    href="#/settings"
+                    aria-label="Settings"
+                    title="Settings"
+                  >
+                    <span className="material-symbols-outlined">settings</span>
+                  </a>
+                </div>
                 {!hideFallbackAvatar && (
                   <a
-                    className="seal seal-primary seal-sm avatar-trigger"
+                    className={`profile-avatar-wrap topbar-avatar-link ${showPlusRing ? 'has-plus-ring' : ''}`}
                     id="account-fallback"
                     href="#/account"
                     aria-label="Your account"
                   >
-                    {initial}
+                    <span
+                      className={`profile-avatar-ring ${showPlusRing ? 'plus-ring' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span className="profile-avatar-circle" aria-hidden="true">
+                      {avatarContent}
+                    </span>
                   </a>
                 )}
-                <div ref={widgetHostRef} style={{ display: widgetReady ? 'inline-flex' : 'none', alignItems: 'center' }} />
+                <div
+                  className={`widget-avatar-host ${showPlusRing ? 'has-plus-ring' : ''}`}
+                  style={{ display: widgetReady ? 'inline-flex' : 'none' }}
+                >
+                  {showPlusRing && <span className="plus-ring" aria-hidden="true" />}
+                  <div ref={widgetHostRef} className="widget-avatar-inner" />
+                </div>
               </div>
             </div>
           </header>
@@ -189,6 +244,14 @@ export function AppShell({
           </main>
         </div>
       </div>
+
+      <QuickSearch
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+        onSelect={href => {
+          location.hash = href;
+        }}
+      />
     </>
   );
 }

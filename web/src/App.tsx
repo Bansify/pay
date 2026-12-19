@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { BansifySession, NavKey, PageHeaderConfig } from './types';
-import { ACCOUNTS_ORIGIN, isBansifyOrigin } from './lib/format';
+import type { AppPreferences, BansifySession, BansifyUser, NavKey, PageHeaderConfig } from './types';
+import { ACCOUNTS_ORIGIN, api, isBansifyOrigin } from './lib/format';
+import {
+  applyPreferences,
+  DEFAULT_PREFERENCES,
+  loadPreferences,
+  PREF_STORAGE_KEYS,
+  savePreferences,
+} from './lib/preferences';
 import { AppShell } from './components/AppShell';
 import { HomeView } from './views/HomeView';
 import { AccountView, BenefitsView, BillingView } from './views/AccountViews';
 import { CheckoutView, PaidReturnView, PayTestView } from './views/CheckoutViews';
+import { SettingsView } from './views/SettingsView';
+
+const PREVIEW_USER: BansifyUser = {
+  name: 'User Name',
+  email: 'user@bansify.com',
+  username: 'user',
+};
 
 function parseRoute(hash: string) {
   const [path = '', query = ''] = hash.replace(/^#/, '').split('?');
@@ -20,31 +34,36 @@ export function App() {
   const [session, setSession] = useState<BansifySession>({ authenticated: false, user: null });
   const [widgetReady, setWidgetReady] = useState(false);
   const [paidActivated, setPaidActivated] = useState(false);
+  const [hasPlus, setHasPlus] = useState(false);
+  const [hasVerifiedBadge, setHasVerifiedBadge] = useState(false);
 
-  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
-    const attr = document.documentElement.getAttribute('data-theme');
-    return attr === 'light' ? 'light' : 'dark';
-  });
+  const [prefs, setPrefs] = useState<AppPreferences>(() => loadPreferences());
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => {
     try {
-      return localStorage.getItem('bansify-pay-rail') === '1';
+      return localStorage.getItem(PREF_STORAGE_KEYS.rail) === '1';
     } catch {
       return false;
     }
   });
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'light' ? '#F7F5FA' : '#121118');
-    try {
-      localStorage.setItem('bansify-pay-theme', theme);
-    } catch {
-      // ignore storage restrictions
+    applyPreferences(prefs);
+    savePreferences(prefs);
+  }, [prefs]);
+
+  useEffect(() => {
+    if (prefs.theme !== 'system' || typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-color-scheme: light)');
+    const onSystemChange = () => applyPreferences(prefs);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', onSystemChange);
+      return () => mq.removeEventListener('change', onSystemChange);
     }
-  }, [theme]);
+    mq.addListener(onSystemChange);
+    return () => mq.removeListener(onSystemChange);
+  }, [prefs]);
 
   useEffect(() => {
     document.body.classList.toggle('drawer-open', drawerOpen);
@@ -53,7 +72,7 @@ export function App() {
   useEffect(() => {
     document.body.classList.toggle('sidebar-collapsed', railCollapsed);
     try {
-      localStorage.setItem('bansify-pay-rail', railCollapsed ? '1' : '0');
+      localStorage.setItem(PREF_STORAGE_KEYS.rail, railCollapsed ? '1' : '0');
     } catch {
       // ignore storage restrictions
     }
@@ -93,8 +112,37 @@ export function App() {
       });
   }, []);
 
+  useEffect(() => {
+    if (!session.authenticated) {
+      setHasPlus(false);
+      setHasVerifiedBadge(false);
+      return;
+    }
+    let cancelled = false;
+    api<{ entitlements?: Record<string, unknown> }>('/api/v1/me/entitlements').then(res => {
+      if (cancelled) return;
+      if (!res.ok) return;
+      const ent = res.body?.entitlements || {};
+      const badge = Boolean(ent['accounts.verified_badge']);
+      const plus = Boolean(ent['bansify.plus']) || badge;
+      setHasVerifiedBadge(badge);
+      setHasPlus(plus);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session.authenticated, paidActivated]);
+
   const navigate = useCallback((nextHash: string) => {
     location.hash = nextHash;
+  }, []);
+
+  const handleUpdatePrefs = useCallback((patch: Partial<AppPreferences>) => {
+    setPrefs(prev => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleResetPrefs = useCallback(() => {
+    setPrefs(DEFAULT_PREFERENCES);
   }, []);
 
   const handleOpenMenu = useCallback(() => {
@@ -122,6 +170,13 @@ export function App() {
   }, []);
 
   const { path, params } = useMemo(() => parseRoute(hash), [hash]);
+  const isPreviewEnv = !isBansifyOrigin();
+  const displaySession: BansifySession =
+    session.user || !isPreviewEnv
+      ? session
+      : { authenticated: false, user: PREVIEW_USER };
+  const displayHasPlus = isPreviewEnv && !session.authenticated ? true : hasPlus;
+  const displayHasVerifiedBadge = isPreviewEnv && !session.authenticated ? true : hasVerifiedBadge;
 
   let activeNav: NavKey = 'home';
   let header: PageHeaderConfig = {
@@ -130,7 +185,7 @@ export function App() {
     title: 'Home',
     subtitle: 'Your Bansify Plus membership, included app benefits and billing',
   };
-  let content = <HomeView mode="home" session={session} onNavigate={navigate} />;
+  let content = <HomeView mode="home" session={displaySession} onNavigate={navigate} />;
 
   if (path === '/plans') {
     activeNav = 'plans';
@@ -140,7 +195,7 @@ export function App() {
       title: 'Bansify Plus',
       subtitle: 'One unified membership for every Bansify app - starting at ₹29',
     };
-    content = <HomeView mode="plans" session={session} onNavigate={navigate} />;
+    content = <HomeView mode="plans" session={displaySession} onNavigate={navigate} />;
   } else if (path === '/account') {
     activeNav = 'account';
     header = {
@@ -168,6 +223,23 @@ export function App() {
       subtitle: 'Payment methods and captured Razorpay receipts',
     };
     content = <BillingView session={session} />;
+  } else if (path === '/settings') {
+    activeNav = 'settings';
+    header = {
+      icon: 'settings',
+      tone: 'blue',
+      title: 'Settings',
+      subtitle: 'Theme, icon style, badge shape and display preferences',
+    };
+    content = (
+      <SettingsView
+        prefs={prefs}
+        railCollapsed={railCollapsed}
+        onUpdatePrefs={handleUpdatePrefs}
+        onResetPrefs={handleResetPrefs}
+        onSetRailCollapsed={setRailCollapsed}
+      />
+    );
   } else if (path === '/checkout' && params.get('price')) {
     activeNav = 'plans';
     header = {
@@ -208,11 +280,11 @@ export function App() {
     <AppShell
       activeNav={activeNav}
       header={header}
-      session={session}
-      theme={theme}
+      session={displaySession}
+      hasPlus={displayHasPlus}
+      hasVerifiedBadge={displayHasVerifiedBadge}
       widgetReady={widgetReady}
       drawerOpen={drawerOpen}
-      onToggleTheme={() => setTheme(t => (t === 'dark' ? 'light' : 'dark'))}
       onOpenMenu={handleOpenMenu}
       onToggleDrawer={handleToggleDrawer}
       onCloseDrawer={handleCloseDrawer}

@@ -19,12 +19,24 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" />
   <script>
     try {
+      var root = document.documentElement;
       var savedTheme = localStorage.getItem('bansify-pay-theme');
-      if (savedTheme === 'light' || savedTheme === 'dark') {
-        document.documentElement.setAttribute('data-theme', savedTheme);
-        var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', savedTheme === 'light' ? '#F7F5FA' : '#121118');
-      }
+      var resolvedTheme = savedTheme === 'light' || savedTheme === 'dark'
+        ? savedTheme
+        : (savedTheme === 'system' && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+      root.setAttribute('data-theme', resolvedTheme);
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', resolvedTheme === 'light' ? '#F7F5FA' : '#121118');
+      var accent = localStorage.getItem('bansify-pay-accent');
+      if (accent) root.setAttribute('data-accent', accent);
+      var shape = localStorage.getItem('bansify-pay-seal-shape');
+      if (shape) root.setAttribute('data-seal-shape', shape);
+      var iconStyle = localStorage.getItem('bansify-pay-icon-style');
+      if (iconStyle) root.setAttribute('data-icon-style', iconStyle);
+      var motion = localStorage.getItem('bansify-pay-motion');
+      if (motion) root.setAttribute('data-motion', motion);
+      var textSize = localStorage.getItem('bansify-pay-text-size');
+      if (textSize) root.setAttribute('data-text-size', textSize);
     } catch (e) {}
   </script>
   <script type="application/ld+json">

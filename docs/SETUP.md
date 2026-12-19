@@ -34,6 +34,9 @@ done
 for stmt in $(awk 'BEGIN{RS=";"} !/^--/ {print}' migrations/0002_orders.sql); do
   npx wrangler d1 execute payments --remote --command "$stmt"
 done
+for stmt in $(awk 'BEGIN{RS=";"} !/^--/ {print}' migrations/0003_unified_plus.sql); do
+  npx wrangler d1 execute payments --remote --command "$stmt"
+done
 ```
 
 Verify:
@@ -56,11 +59,13 @@ npx wrangler deploy
 
 ## 4. Deploy the Pages site
 
-The site in `web/` is static - no build step. Either connect the repository in the Cloudflare
-dashboard (build command empty, output directory `web`) or use direct upload:
+The frontend in `web/` is built with Vite + React into `dist/`. Either connect the repository in
+the Cloudflare dashboard (build command `npm run build`, output directory `dist`) or use direct
+upload:
 
 ```bash
-npx wrangler pages deploy web --project-name pay
+npm run build
+npx wrangler pages deploy dist --project-name pay
 ```
 
 Then attach the domain: **Pages → pay → Custom domains → `pay.bansify.com`**.
