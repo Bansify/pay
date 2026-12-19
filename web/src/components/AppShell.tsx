@@ -171,6 +171,7 @@ export function AppShell({
                 <a className="topbar-brand" href="#/">
                   <span className="topbar-name">Bansify Pay</span>
                 </a>
+                <span className="topbar-desktop-context" aria-hidden="true">{header.title}</span>
               </div>
               <div className="topbar-right">
                 <div className="topbar-actions-group" role="group" aria-label="Quick actions">
