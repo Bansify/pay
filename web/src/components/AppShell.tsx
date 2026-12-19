@@ -1,6 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { BansifySession, NavKey, PageHeaderConfig } from '../types';
-import { QuickSearch } from './QuickSearch';
 
 interface AppShellProps {
   activeNav: NavKey;
@@ -13,6 +12,8 @@ interface AppShellProps {
   onOpenMenu: () => void;
   onToggleDrawer: () => void;
   onCloseDrawer: () => void;
+  onToggleSearch: () => void;
+  onToggleSettings: () => void;
   children: React.ReactNode;
 }
 
@@ -36,21 +37,11 @@ export function AppShell({
   onOpenMenu,
   onToggleDrawer,
   onCloseDrawer,
+  onToggleSearch,
+  onToggleSettings,
   children,
 }: AppShellProps) {
   const widgetHostRef = useRef<HTMLDivElement | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setSearchOpen(prev => !prev);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
 
   useEffect(() => {
     const host = widgetHostRef.current;
@@ -185,22 +176,26 @@ export function AppShell({
                 <div className="topbar-actions-group" role="group" aria-label="Quick actions">
                   <button
                     type="button"
-                    className="topbar-group-btn"
+                    className={`topbar-group-btn ${activeNav === 'search' ? 'is-active' : ''}`}
                     id="topbar-search"
-                    aria-label="Search Bansify Pay"
-                    title="Search (Ctrl+K)"
-                    onClick={() => setSearchOpen(true)}
+                    aria-label={activeNav === 'search' ? 'Close search' : 'Search Bansify Pay'}
+                    aria-pressed={activeNav === 'search'}
+                    title={activeNav === 'search' ? 'Close search (Ctrl+K)' : 'Search (Ctrl+K)'}
+                    onClick={onToggleSearch}
                   >
                     <span className="material-symbols-outlined">search</span>
                   </button>
-                  <a
+                  <button
+                    type="button"
                     className={`topbar-group-btn ${activeNav === 'settings' ? 'is-active' : ''}`}
-                    href="#/settings"
-                    aria-label="Settings"
-                    title="Settings"
+                    id="topbar-settings"
+                    aria-label={activeNav === 'settings' ? 'Close settings' : 'Settings'}
+                    aria-pressed={activeNav === 'settings'}
+                    title={activeNav === 'settings' ? 'Close settings' : 'Settings'}
+                    onClick={onToggleSettings}
                   >
                     <span className="material-symbols-outlined">settings</span>
-                  </a>
+                  </button>
                 </div>
                 {!hideFallbackAvatar && (
                   <a
@@ -244,14 +239,6 @@ export function AppShell({
           </main>
         </div>
       </div>
-
-      <QuickSearch
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        onSelect={href => {
-          location.hash = href;
-        }}
-      />
     </>
   );
 }

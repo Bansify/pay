@@ -69,7 +69,7 @@ export interface CheckoutApiResponse {
   error?: string;
 }
 
-export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing' | 'settings';
+export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing' | 'settings' | 'search';
 
 export type SealTone = 'blue' | 'purple' | 'mint' | 'peach' | 'cyan' | 'rose' | 'primary' | 'surface';
 

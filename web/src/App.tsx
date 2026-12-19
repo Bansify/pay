@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppPreferences, BansifySession, BansifyUser, NavKey, PageHeaderConfig } from './types';
 import { ACCOUNTS_ORIGIN, api, isBansifyOrigin } from './lib/format';
 import {
@@ -13,6 +13,7 @@ import { HomeView } from './views/HomeView';
 import { AccountView, BenefitsView, BillingView } from './views/AccountViews';
 import { CheckoutView, PaidReturnView, PayTestView } from './views/CheckoutViews';
 import { SettingsView } from './views/SettingsView';
+import { SearchView } from './views/SearchView';
 
 const PREVIEW_USER: BansifyUser = {
   name: 'User Name',
@@ -31,6 +32,8 @@ function isDesktopViewport() {
 
 export function App() {
   const [hash, setHash] = useState(() => location.hash || '#/');
+  const lastBeforeSettingsRef = useRef('#/');
+  const lastBeforeSearchRef = useRef('#/');
   const [session, setSession] = useState<BansifySession>({ authenticated: false, user: null });
   const [widgetReady, setWidgetReady] = useState(false);
   const [paidActivated, setPaidActivated] = useState(false);
@@ -137,6 +140,49 @@ export function App() {
     location.hash = nextHash;
   }, []);
 
+  useEffect(() => {
+    const { path: currentPath } = parseRoute(hash);
+    if (currentPath !== '/settings' && currentPath !== '/search') {
+      lastBeforeSettingsRef.current = hash;
+      lastBeforeSearchRef.current = hash;
+    } else if (currentPath === '/settings') {
+      lastBeforeSearchRef.current = hash;
+    } else if (currentPath === '/search') {
+      lastBeforeSettingsRef.current = hash;
+    }
+  }, [hash]);
+
+  const handleToggleSettings = useCallback(() => {
+    const { path: currentPath } = parseRoute(location.hash || '#/');
+    if (currentPath === '/settings') {
+      location.hash = lastBeforeSettingsRef.current || '#/';
+    } else {
+      lastBeforeSettingsRef.current = location.hash || '#/';
+      location.hash = '#/settings';
+    }
+  }, []);
+
+  const handleToggleSearch = useCallback(() => {
+    const { path: currentPath } = parseRoute(location.hash || '#/');
+    if (currentPath === '/search') {
+      location.hash = lastBeforeSearchRef.current || '#/';
+    } else {
+      lastBeforeSearchRef.current = location.hash || '#/';
+      location.hash = '#/search';
+    }
+  }, []);
+
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        handleToggleSearch();
+      }
+    };
+    document.addEventListener('keydown', onShortcut);
+    return () => document.removeEventListener('keydown', onShortcut);
+  }, [handleToggleSearch]);
+
   const handleUpdatePrefs = useCallback((patch: Partial<AppPreferences>) => {
     setPrefs(prev => ({ ...prev, ...patch }));
   }, []);
@@ -223,6 +269,20 @@ export function App() {
       subtitle: 'Payment methods and captured Razorpay receipts',
     };
     content = <BillingView session={session} />;
+  } else if (path === '/search') {
+    activeNav = 'search';
+    header = {
+      icon: 'search',
+      tone: 'blue',
+      title: 'Search',
+      subtitle: 'Find Bansify Plus plans, benefits, billing and settings',
+    };
+    content = (
+      <SearchView
+        onNavigate={navigate}
+        onClose={handleToggleSearch}
+      />
+    );
   } else if (path === '/settings') {
     activeNav = 'settings';
     header = {
@@ -288,6 +348,8 @@ export function App() {
       onOpenMenu={handleOpenMenu}
       onToggleDrawer={handleToggleDrawer}
       onCloseDrawer={handleCloseDrawer}
+      onToggleSearch={handleToggleSearch}
+      onToggleSettings={handleToggleSettings}
     >
       {content}
     </AppShell>
