@@ -122,7 +122,11 @@ export function App() {
       return;
     }
     let cancelled = false;
-    api<{ entitlements?: Record<string, unknown> }>('/api/v1/me/entitlements').then(res => {
+    const headers: Record<string, string> = {};
+    if (Number.isInteger(session.authuser) && Number(session.authuser) >= 0) {
+      headers['x-bansify-authuser'] = String(session.authuser);
+    }
+    api<{ entitlements?: Record<string, unknown> }>('/api/v1/me/entitlements', { headers }).then(res => {
       if (cancelled) return;
       if (!res.ok) return;
       const ent = res.body?.entitlements || {};
@@ -134,7 +138,7 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [session.authenticated, paidActivated]);
+  }, [session.authenticated, session.authuser, paidActivated]);
 
   const navigate = useCallback((nextHash: string) => {
     location.hash = nextHash;
@@ -250,7 +254,13 @@ export function App() {
       title: 'Subscriptions',
       subtitle: 'Active Bansify Plus membership and renewal schedule',
     };
-    content = <AccountView session={session} />;
+    content = (
+      <AccountView
+        session={session}
+        hasPlus={hasPlus}
+        hasVerifiedBadge={hasVerifiedBadge}
+      />
+    );
   } else if (path === '/benefits') {
     activeNav = 'benefits';
     header = {
