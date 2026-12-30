@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import type { BansifySession, PaymentItem, SubscriptionItem } from '../types';
 import { api, describeEntitlement, money, when } from '../lib/format';
 import { SignInPanel, StatePanel } from '../components/StatePanel';
 
-export function AccountView({ session }: { session: BansifySession }) {
+export function AccountView({
+  session,
+  hasPlus = false,
+  hasVerifiedBadge = false,
+}: {
+  session: BansifySession;
+  hasPlus?: boolean;
+  hasVerifiedBadge?: boolean;
+}) {
   const [status, setStatus] = useState<'loading' | 'auth' | 'error' | 'ready'>('loading');
   const [subs, setSubs] = useState<SubscriptionItem[]>([]);
   const [entitlements, setEntitlements] = useState<Array<[string, unknown]>>([]);
@@ -41,12 +49,59 @@ export function AccountView({ session }: { session: BansifySession }) {
   }
   if (status === 'error') return <div className="notice error">Could not load your account. Please try again.</div>;
 
+  const user = session.user;
+  const displayName = user
+    ? [user.first_name, user.last_name].filter(Boolean).join(' ') || user.name || user.username || 'Bansify Account'
+    : 'Bansify Account';
+  const email = user ? (user.email || user.username || '') : '';
+  const initial = (displayName || email || 'B').trim().slice(0, 1).toUpperCase() || 'B';
+  const rawAvatar = user ? (user.avatar_url || user.avatar || user.picture || '') : '';
+  const avatarUrl = typeof rawAvatar === 'string' && /^https:\/\//i.test(rawAvatar) ? rawAvatar : '';
+  const showPlusRing = hasPlus || hasVerifiedBadge;
+
   return (
     <>
-      {session.user && (
-        <p className="muted" style={{ marginBottom: 14 }}>
-          Signed in as {session.user.email || session.user.username || ''}
-        </p>
+      {user && (
+        <div className="panel" style={{ marginBottom: 18 }}>
+          <div className="list-row" style={{ padding: '4px 0', border: 0 }}>
+            <div className="list-row-left" style={{ gap: 14 }}>
+              <span
+                className={`profile-avatar-wrap ${showPlusRing ? 'has-plus-ring' : ''}`}
+                style={{ width: 52, height: 52, '--ring-gap-bg': 'var(--bansify-surface-container)' } as CSSProperties}
+              >
+                <span
+                  className={`profile-avatar-ring ${showPlusRing ? 'plus-ring' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="profile-avatar-circle" style={{ width: 42, height: 42, fontSize: 16 }} aria-hidden="true">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={displayName} referrerPolicy="no-referrer" />
+                  ) : (
+                    initial
+                  )}
+                </span>
+              </span>
+              <div>
+                <div className="profile-name-row">
+                  <span className="list-row-title" style={{ fontSize: 16, fontWeight: 700 }}>{displayName}</span>
+                  {hasVerifiedBadge && (
+                    <span
+                      className="material-symbols-outlined verified-tick"
+                      title="Verified Bansify account"
+                      aria-label="Verified"
+                    >
+                      verified
+                    </span>
+                  )}
+                </div>
+                <div className="list-row-meta">
+                  {email}{showPlusRing ? ' · Bansify Plus' : ''}
+                </div>
+              </div>
+            </div>
+            {showPlusRing && <span className="status-text ok">Plus</span>}
+          </div>
+        </div>
       )}
       <div className="section-bar">
         <div>

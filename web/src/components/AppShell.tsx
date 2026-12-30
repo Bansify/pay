@@ -50,13 +50,20 @@ export function AppShell({
       host.innerHTML = '';
       return;
     }
-    if (!host.querySelector('bansify-account-menu')) {
-      const el = document.createElement('bansify-account-menu');
+    let el = host.querySelector('bansify-account-menu') as (HTMLElement & {
+      setEntitlements?: (ent: { hasPlus: boolean; hasVerifiedBadge: boolean }) => void;
+    }) | null;
+    if (!el) {
+      el = document.createElement('bansify-account-menu');
       el.setAttribute('size', '40');
       el.setAttribute('auto-sso', '');
+      el.setAttribute('hide-trigger-ring', '');
       host.appendChild(el);
     }
-  }, [widgetReady]);
+    if (session.authenticated && typeof el.setEntitlements === 'function') {
+      el.setEntitlements({ hasPlus, hasVerifiedBadge });
+    }
+  }, [widgetReady, session.authenticated, hasPlus, hasVerifiedBadge]);
 
   const user = session.user;
   const fullName = user
@@ -68,6 +75,7 @@ export function AppShell({
   const avatarUrl = typeof rawAvatar === 'string' && /^https:\/\//i.test(rawAvatar) ? rawAvatar : '';
   const hideFallbackAvatar = widgetReady;
   const showPlusRing = hasPlus || hasVerifiedBadge;
+  const showWidgetRing = session.authenticated && showPlusRing;
 
   const avatarContent = avatarUrl ? (
     <img src={avatarUrl} alt={fullName} referrerPolicy="no-referrer" />
@@ -215,10 +223,10 @@ export function AppShell({
                   </a>
                 )}
                 <div
-                  className={`widget-avatar-host ${showPlusRing ? 'has-plus-ring' : ''}`}
+                  className={`widget-avatar-host ${showWidgetRing ? 'has-plus-ring' : ''}`}
                   style={{ display: widgetReady ? 'inline-flex' : 'none' }}
                 >
-                  {showPlusRing && <span className="plus-ring" aria-hidden="true" />}
+                  {showWidgetRing && <span className="plus-ring" aria-hidden="true" />}
                   <div ref={widgetHostRef} className="widget-avatar-inner" />
                 </div>
               </div>

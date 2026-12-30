@@ -2,6 +2,10 @@ name = "pay"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+# Worker Previews: Workers Builds runs `npx wrangler preview` for PR branches.
+# Keep empty so unreviewed branch builds never inherit production D1 or secrets.
+previews = {}
+
 # Bansify Pay: one Worker for the catalog, entitlements and (later) Razorpay webhooks.
 routes = [
   { pattern = "pay.bansify.com/api/*", zone_name = "bansify.com" }

@@ -47,6 +47,7 @@ export interface BansifyUser {
 export interface BansifySession {
   authenticated: boolean;
   user: BansifyUser | null;
+  authuser?: number;
 }
 
 export interface RazorpayCheckoutPayload {
