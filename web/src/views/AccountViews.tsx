@@ -330,7 +330,13 @@ export function BillingView({ session, freeOffer = false }: { session: BansifySe
               </div>
             ))
           ) : (
-            <p className="muted">No payments yet.</p>
+            <div className="panel">
+              <p className="muted">
+                No captured payments yet. Payments are captured by Razorpay and appear here
+                within a minute of a successful charge; if checkout is not live on this
+                deployment, nothing will appear until it is.
+              </p>
+            </div>
           )}
         </div>
       )}
