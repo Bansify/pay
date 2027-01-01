@@ -62,8 +62,18 @@ export interface RazorpayCheckoutPayload {
   priceId?: string;
 }
 
-export interface CheckoutApiResponse {
+export interface ProductsApiResponse {
+  products?: ProductItem[];
   provider?: string;
+  freeOffer?: boolean;
+}
+
+export interface CheckoutApiResponse {
+  ok?: boolean;
+  provider?: string;
+  freeOffer?: boolean;
+  alreadyActive?: boolean;
+  alreadyPaid?: boolean;
   checkout?: RazorpayCheckoutPayload;
   checkoutUrl?: string;
   order?: { id: string };

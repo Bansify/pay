@@ -23,7 +23,7 @@ export interface Env {
   ENVIRONMENT: string;
   AUTH_HUB_URL: string;
   APP_DOMAIN: string;
-  /** `mock` (default while no gateway is connected), `razorpay`, or `disabled`. */
+  /** `free` (early launch offer, ₹0 activation), `mock` (non-production test only), `razorpay`, or `disabled`. */
   PROVIDER?: string;
   PAY_INTERNAL_TOKEN?: string;
   RAZORPAY_KEY_ID?: string;
@@ -298,7 +298,8 @@ async function handleProducts(env: Env, request: Request): Promise<Response> {
       intervalCount: Math.max(1, Math.trunc(Number(row.interval_count ?? 1) || 1)),
     });
   }
-  return json({ products: [...products.values()] }, 200, {}, request);
+  const provider = providerOf(env);
+  return json({ products: [...products.values()], provider, freeOffer: provider === 'free' }, 200, {}, request);
 }
 
 interface PriceRow {
@@ -689,6 +690,45 @@ export default {
         if (!price) return json({ error: 'unknown_price' }, 404, {}, request);
 
         const id = orderId();
+
+        if (provider === 'free') {
+          const freePrice: PriceRow = { ...price, amount_paise: 0 };
+          const active = await env.DB.prepare(
+            `SELECT id, current_period_end FROM subscriptions
+              WHERE user_id = ? AND product_id = ? AND status = 'active'
+                AND (current_period_end IS NULL OR current_period_end > ?)
+              ORDER BY current_period_end DESC LIMIT 1`,
+          )
+            .bind(user.id, price.product_id, now())
+            .first<{ id: string; current_period_end: number | null }>();
+          if (active) {
+            return json({
+              ok: true,
+              provider: 'free',
+              freeOffer: true,
+              alreadyActive: true,
+              subscriptionId: active.id,
+              order: orderSummary(id, freePrice),
+              entitlements: await loadEntitlements(env, user.id),
+            }, 200, {}, request);
+          }
+
+          await createOrder(env, { id, userId: user.id, price: freePrice, provider: 'free' });
+          const createdOrder = await loadOrder(env, id);
+          if (!createdOrder) return json({ error: 'server_error' }, 500, {}, request);
+          const paymentId = 'free_' + id.slice(4);
+          const settled = await settleOrder(env, createdOrder, 'free', paymentId);
+          return json({
+            ok: true,
+            provider: 'free',
+            freeOffer: true,
+            alreadyPaid: settled.alreadyPaid,
+            paymentId,
+            subscriptionId: settled.subscriptionId,
+            order: orderSummary(id, freePrice),
+            entitlements: await loadEntitlements(env, user.id),
+          }, 200, {}, request);
+        }
 
         if (provider === 'razorpay') {
           if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {

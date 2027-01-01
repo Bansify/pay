@@ -12,16 +12,20 @@ interface PlanPickerProps {
   plusProduct: ProductItem | null;
   selectedPriceId: string | null;
   activeProductCodes: Set<string>;
+  freeOffer?: boolean;
   onSelectPrice: (priceId: string) => void;
   onStartCheckout: (priceId: string) => void;
+  onManageAccount?: () => void;
 }
 
 export function PlanPicker({
   plusProduct,
   selectedPriceId,
   activeProductCodes,
+  freeOffer = false,
   onSelectPrice,
   onStartCheckout,
+  onManageAccount,
 }: PlanPickerProps) {
   const prices = getSortedPlusPrices(plusProduct);
   if (!plusProduct || !prices.length) {
@@ -43,15 +47,19 @@ export function PlanPicker({
     baseMonthly > 0 && chosenMonths > 1
       ? Math.max(0, baseMonthly * chosenMonths - chosen.amountPaise)
       : 0;
-  const ctaLabel = isOwned
-    ? `Extend ${durationTitle(chosen.interval, chosen.intervalCount)} · ${money(chosen.amountPaise)}`
-    : `Get Bansify Plus · ${money(chosen.amountPaise)}`;
+  const ctaLabel = freeOffer
+    ? (isOwned ? 'Already active · Manage' : 'Activate Free · ₹0')
+    : isOwned
+      ? `Extend ${durationTitle(chosen.interval, chosen.intervalCount)} · ${money(chosen.amountPaise)}`
+      : `Get Bansify Plus · ${money(chosen.amountPaise)}`;
 
-  const summaryMeta = [
-    `${durationTitle(chosen.interval, chosen.intervalCount)} access`,
-    chosenMonths > 1 ? `${money(chosenPerMo)}/mo effective` : 'Pay monthly',
-    chosenSave > 0 ? `You save ${money(chosenSave)}` : 'UPI, cards & netbanking via Razorpay',
-  ].join(' · ');
+  const summaryMeta = freeOffer
+    ? `${durationTitle(chosen.interval, chosen.intervalCount)} access · Early launch free offer · No card, UPI or test checkout`
+    : [
+        `${durationTitle(chosen.interval, chosen.intervalCount)} access`,
+        chosenMonths > 1 ? `${money(chosenPerMo)}/mo effective` : 'Pay monthly',
+        chosenSave > 0 ? `You save ${money(chosenSave)}` : 'UPI, cards & netbanking via Razorpay',
+      ].join(' · ');
 
   return (
     <div id="plan-picker">
@@ -72,11 +80,13 @@ export function PlanPicker({
 
           const sealTone = isBest ? 'peach' : months >= 3 ? 'mint' : 'blue';
           const sealIcon = isBest ? 'workspace_premium' : months >= 3 ? 'date_range' : 'calendar_today';
-          const tagLabel = isBest
-            ? (savePct ? `Best value · Save ${savePct}%` : 'Best value')
-            : savePct
-              ? `Save ${savePct}%`
-              : 'Monthly';
+          const tagLabel = freeOffer
+            ? (isBest ? 'Best value · 100% FREE' : 'Free launch offer')
+            : isBest
+              ? (savePct ? `Best value · Save ${savePct}%` : 'Best value')
+              : savePct
+                ? `Save ${savePct}%`
+                : 'Monthly';
 
           return (
             <button
@@ -96,24 +106,39 @@ export function PlanPicker({
               </div>
               <div>
                 <div
-                  className={`tile-kind ${savePct || isBest ? 'tier-savings' : ''}`}
+                  className={`tile-kind ${freeOffer ? 'tier-free-tag' : (savePct || isBest ? 'tier-savings' : '')}`}
                   style={{ paddingTop: 0, marginBottom: 4 }}
                 >
                   {tagLabel}
                 </div>
                 <h3>{durationTitle(price.interval, price.intervalCount)}</h3>
-                <p className="tile-desc">{billingNote(price.interval, price.intervalCount)}</p>
+                <p className="tile-desc">
+                  {freeOffer ? 'Full access · Free right now' : billingNote(price.interval, price.intervalCount)}
+                </p>
               </div>
               <div className="plan-footer">
-                <div className="price-row">
-                  {money(price.amountPaise)}
-                  <small>{durationShort(price.interval, price.intervalCount)}</small>
-                </div>
-                <div className="tier-rate">
-                  {months > 1
-                    ? `${money(perMonthPaise)}/mo · Save ${money(savePaise)}`
-                    : `${money(price.amountPaise)}/mo standard`}
-                </div>
+                {freeOffer ? (
+                  <>
+                    <div className="price-row">
+                      <del className="price-strike">{money(price.amountPaise)}</del>
+                      <span className="price-free">FREE</span>
+                      <small>₹0</small>
+                    </div>
+                    <div className="tier-rate">No payment needed · Instant unlock</div>
+                  </>
+                ) : (
+                  <>
+                    <div className="price-row">
+                      {money(price.amountPaise)}
+                      <small>{durationShort(price.interval, price.intervalCount)}</small>
+                    </div>
+                    <div className="tier-rate">
+                      {months > 1
+                        ? `${money(perMonthPaise)}/mo · Save ${money(savePaise)}`
+                        : `${money(price.amountPaise)}/mo standard`}
+                    </div>
+                  </>
+                )}
               </div>
             </button>
           );
@@ -124,13 +149,18 @@ export function PlanPicker({
         <div className="checkout-bar-info">
           <div className="checkout-bar-title">
             Bansify Plus · {durationTitle(chosen.interval, chosen.intervalCount)}
+            {freeOffer && (
+              <span className="checkout-free-inline">
+                <del className="price-strike">{money(chosen.amountPaise)}</del> FREE
+              </span>
+            )}
           </div>
           <div className="checkout-bar-meta">{summaryMeta}</div>
         </div>
         <button
           type="button"
           className="primary-btn"
-          onClick={() => onStartCheckout(chosen.id)}
+          onClick={() => (freeOffer && isOwned && onManageAccount ? onManageAccount() : onStartCheckout(chosen.id))}
         >
           {ctaLabel}
         </button>

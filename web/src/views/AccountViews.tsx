@@ -7,10 +7,12 @@ export function AccountView({
   session,
   hasPlus = false,
   hasVerifiedBadge = false,
+  freeOffer = false,
 }: {
   session: BansifySession;
   hasPlus?: boolean;
   hasVerifiedBadge?: boolean;
+  freeOffer?: boolean;
 }) {
   const [status, setStatus] = useState<'loading' | 'auth' | 'error' | 'ready'>('loading');
   const [subs, setSubs] = useState<SubscriptionItem[]>([]);
@@ -135,8 +137,12 @@ export function AccountView({
           icon="subscriptions"
           tone="purple"
           title="No active membership yet"
-          description="Join Bansify Plus starting at ₹29/month to unlock Verified badge, +100 GB Drive storage and Plus across all apps."
-          action={<a className="primary-btn" href="#/plans">View Bansify Plus</a>}
+          description={
+            freeOffer
+              ? 'Bansify Plus is FREE for everyone right now. Activate instantly to unlock Verified badge, +100 GB Drive storage and Plus across all apps.'
+              : 'Join Bansify Plus starting at ₹29/month to unlock Verified badge, +100 GB Drive storage and Plus across all apps.'
+          }
+          action={<a className="primary-btn" href="#/plans">{freeOffer ? 'Claim Free · ₹0' : 'View Bansify Plus'}</a>}
         />
       )}
 
@@ -247,7 +253,7 @@ export function BenefitsView({ session }: { session: BansifySession }) {
   );
 }
 
-export function BillingView({ session }: { session: BansifySession }) {
+export function BillingView({ session, freeOffer = false }: { session: BansifySession; freeOffer?: boolean }) {
   const [status, setStatus] = useState<'loading' | 'auth' | 'ready'>('loading');
   const [payments, setPayments] = useState<PaymentItem[]>([]);
 
@@ -273,13 +279,15 @@ export function BillingView({ session }: { session: BansifySession }) {
       <section className="featured-card">
         <div className="featured-body">
           <div className="featured-top">
-            <span className="seal seal-cyan seal-sm" aria-hidden="true">
-              <span className="material-symbols-outlined">credit_card</span>
+            <span className={`seal ${freeOffer ? 'seal-mint' : 'seal-cyan'} seal-sm`} aria-hidden="true">
+              <span className="material-symbols-outlined">{freeOffer ? 'auto_awesome' : 'credit_card'}</span>
             </span>
-            <h2>Saved payment methods</h2>
+            <h2>{freeOffer ? 'Free launch offer active' : 'Saved payment methods'}</h2>
           </div>
           <p>
-            UPI, cards and netbanking are handled securely by Razorpay at checkout. No card details are stored on Bansify servers.
+            {freeOffer
+              ? 'Payments are not live yet, so Bansify Plus is completely FREE right now (₹0). No card, UPI or test payment is collected. Paid billing via Razorpay will return later.'
+              : 'UPI, cards and netbanking are handled securely by Razorpay at checkout. No card details are stored on Bansify servers.'}
           </p>
         </div>
         <a className="tonal-btn" href="#/plans">Bansify Plus</a>
