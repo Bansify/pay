@@ -148,9 +148,10 @@ const CATEGORIES: Array<{ id: SearchCategory; label: string }> = [
 interface SearchViewProps {
   onNavigate: (hash: string) => void;
   onClose: () => void;
+  freeOffer?: boolean;
 }
 
-export function SearchView({ onNavigate, onClose }: SearchViewProps) {
+export function SearchView({ onNavigate, onClose, freeOffer = false }: SearchViewProps) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<SearchCategory>('all');
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -168,8 +169,18 @@ export function SearchView({ onNavigate, onClose }: SearchViewProps) {
   }, [onClose]);
 
   const results = useMemo(() => {
+    const entries = freeOffer
+      ? SEARCH_ENTRIES.map(item => {
+          if (item.id === 'plans-plus') return { ...item, subtitle: 'FREE for everyone during early launch' };
+          if (item.id === 'plan-1m') return { ...item, title: '1 Month - FREE (was ₹29)', subtitle: 'Early launch offer · No payment required' };
+          if (item.id === 'plan-3m') return { ...item, title: '3 Months - FREE (was ₹79)', subtitle: 'Early launch offer · No payment required' };
+          if (item.id === 'plan-12m') return { ...item, title: '12 Months - FREE (was ₹249)', subtitle: 'Best value · Free launch offer · No card or UPI' };
+          if (item.id === 'account-billing') return { ...item, subtitle: 'Free launch offer status and receipts' };
+          return item;
+        })
+      : SEARCH_ENTRIES;
     const q = query.trim().toLowerCase();
-    return SEARCH_ENTRIES.filter(item => {
+    return entries.filter(item => {
       if (category !== 'all' && item.category !== category) return false;
       if (!q) return true;
       return (
@@ -178,7 +189,7 @@ export function SearchView({ onNavigate, onClose }: SearchViewProps) {
         item.keywords.includes(q)
       );
     });
-  }, [query, category]);
+  }, [query, category, freeOffer]);
 
   return (
     <div className="search-page-stack">

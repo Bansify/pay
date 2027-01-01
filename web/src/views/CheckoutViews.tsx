@@ -57,6 +57,15 @@ export function CheckoutView({
         return;
       }
 
+      if (result.body.provider === 'free' && result.body.ok) {
+        const orderId = result.body.order?.id || '';
+        const q = new URLSearchParams({ free: '1' });
+        if (orderId) q.set('order', orderId);
+        if (result.body.alreadyActive) q.set('already', '1');
+        onNavigate(`#/paid?${q.toString()}`);
+        return;
+      }
+
       if (result.body.provider === 'razorpay' && result.body.checkout && result.body.order) {
         const checkout = result.body.checkout;
         const orderId = result.body.order.id;
@@ -142,7 +151,7 @@ export function CheckoutView({
     </a>
   );
 
-  if (phase.kind === 'starting') return <div className="notice">Starting checkout…</div>;
+  if (phase.kind === 'starting') return <div className="notice">Activating your Bansify Plus…</div>;
   if (phase.kind === 'verifying') return <div className="notice">Verifying your payment…</div>;
   if (phase.kind === 'auth') {
     return (
@@ -275,9 +284,13 @@ export function PayTestView({ params }: { params: URLSearchParams }) {
 
 export function PaidReturnView({
   orderId,
+  isFree = false,
+  alreadyActive = false,
   onActivated,
 }: {
   orderId: string;
+  isFree?: boolean;
+  alreadyActive?: boolean;
   onActivated: () => void;
 }) {
   const [phase, setPhase] = useState<'polling' | 'active' | 'delayed'>('polling');
@@ -333,9 +346,21 @@ export function PaidReturnView({
   if (phase === 'active' && activeSub) {
     return (
       <div className="panel">
-        <h3>{activeSub.productName || 'Bansify Plus'} is active</h3>
+        <h3>
+          {activeSub.productName || 'Bansify Plus'} is active
+          {isFree ? ' (Free launch offer)' : ''}
+        </h3>
         <p className="muted">
-          {activeSub.currentPeriodEnd ? `Access until ${when(activeSub.currentPeriodEnd)}` : 'Your plan is active.'}
+          {alreadyActive
+            ? 'Your Bansify Plus membership was already active - no duplicate order was created.'
+            : isFree
+              ? 'Activated at ₹0 during our free launch offer - no card or UPI was charged.'
+              : activeSub.currentPeriodEnd
+                ? `Access until ${when(activeSub.currentPeriodEnd)}`
+                : 'Your plan is active.'}
+          {!alreadyActive && isFree && activeSub.currentPeriodEnd
+            ? ` Access until ${when(activeSub.currentPeriodEnd)}.`
+            : ''}
         </p>
         {entitlements.length > 0 && (
           <div style={{ marginTop: 14 }}>

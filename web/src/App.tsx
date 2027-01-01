@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AppPreferences, BansifySession, BansifyUser, NavKey, PageHeaderConfig } from './types';
+import type { AppPreferences, BansifySession, BansifyUser, NavKey, PageHeaderConfig, ProductsApiResponse } from './types';
 import { ACCOUNTS_ORIGIN, api, isBansifyOrigin } from './lib/format';
 import {
   applyPreferences,
@@ -39,6 +39,7 @@ export function App() {
   const [paidActivated, setPaidActivated] = useState(false);
   const [hasPlus, setHasPlus] = useState(false);
   const [hasVerifiedBadge, setHasVerifiedBadge] = useState(false);
+  const [freeOffer, setFreeOffer] = useState(false);
 
   const [prefs, setPrefs] = useState<AppPreferences>(() => loadPreferences());
 
@@ -113,6 +114,17 @@ export function App() {
       .catch(() => {
         // keep fallback avatar link
       });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<ProductsApiResponse>('/api/v1/products').then(res => {
+      if (cancelled || !res.ok) return;
+      setFreeOffer(Boolean(res.body?.freeOffer));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -219,6 +231,10 @@ export function App() {
     setPaidActivated(true);
   }, []);
 
+  const handleFreeOfferDetected = useCallback((isFree: boolean) => {
+    setFreeOffer(isFree);
+  }, []);
+
   const { path, params } = useMemo(() => parseRoute(hash), [hash]);
   const isPreviewEnv = !isBansifyOrigin();
   const displaySession: BansifySession =
@@ -235,7 +251,14 @@ export function App() {
     title: 'Home',
     subtitle: 'Your Bansify Plus membership, included app benefits and billing',
   };
-  let content = <HomeView mode="home" session={displaySession} onNavigate={navigate} />;
+  let content = (
+    <HomeView
+      mode="home"
+      session={displaySession}
+      onNavigate={navigate}
+      onFreeOfferDetected={handleFreeOfferDetected}
+    />
+  );
 
   if (path === '/plans') {
     activeNav = 'plans';
@@ -243,9 +266,18 @@ export function App() {
       icon: 'workspace_premium',
       tone: 'peach',
       title: 'Bansify Plus',
-      subtitle: 'One unified membership for every Bansify app - starting at ₹29',
+      subtitle: freeOffer
+        ? 'One unified membership for every Bansify app - FREE right now'
+        : 'One unified membership for every Bansify app - starting at ₹29',
     };
-    content = <HomeView mode="plans" session={displaySession} onNavigate={navigate} />;
+    content = (
+      <HomeView
+        mode="plans"
+        session={displaySession}
+        onNavigate={navigate}
+        onFreeOfferDetected={handleFreeOfferDetected}
+      />
+    );
   } else if (path === '/account') {
     activeNav = 'account';
     header = {
@@ -259,6 +291,7 @@ export function App() {
         session={session}
         hasPlus={hasPlus}
         hasVerifiedBadge={hasVerifiedBadge}
+        freeOffer={freeOffer}
       />
     );
   } else if (path === '/benefits') {
@@ -276,9 +309,11 @@ export function App() {
       icon: 'receipt_long',
       tone: 'cyan',
       title: 'Billing & invoices',
-      subtitle: 'Payment methods and captured Razorpay receipts',
+      subtitle: freeOffer
+        ? 'Free launch offer active - no payment collected'
+        : 'Payment methods and captured Razorpay receipts',
     };
-    content = <BillingView session={session} />;
+    content = <BillingView session={session} freeOffer={freeOffer} />;
   } else if (path === '/search') {
     activeNav = 'search';
     header = {
@@ -291,6 +326,7 @@ export function App() {
       <SearchView
         onNavigate={navigate}
         onClose={handleToggleSearch}
+        freeOffer={freeOffer}
       />
     );
   } else if (path === '/settings') {
@@ -315,8 +351,10 @@ export function App() {
     header = {
       icon: 'shopping_bag',
       tone: 'peach',
-      title: 'Checkout',
-      subtitle: 'Preparing your Bansify Plus order securely',
+      title: freeOffer ? 'Activate Free' : 'Checkout',
+      subtitle: freeOffer
+        ? 'Activating your free Bansify Plus launch membership'
+        : 'Preparing your Bansify Plus order securely',
     };
     content = <CheckoutView priceId={params.get('price') || ''} onNavigate={navigate} />;
   } else if (path === '/pay') {
@@ -329,13 +367,17 @@ export function App() {
     };
     content = <PayTestView params={params} />;
   } else if (path === '/paid') {
+    const isFree = params.get('free') === '1';
+    const isAlready = params.get('already') === '1';
     activeNav = 'account';
-    header = paidActivated
+    header = paidActivated || isFree
       ? {
           icon: 'verified',
           tone: 'mint',
-          title: "You're all set",
-          subtitle: 'Bansify Plus and all ecosystem benefits are active',
+          title: isAlready ? 'Already active' : "You're all set",
+          subtitle: isFree
+            ? 'Free launch offer activated - no payment charged'
+            : 'Bansify Plus and all ecosystem benefits are active',
         }
       : {
           icon: 'check_circle',
@@ -343,7 +385,14 @@ export function App() {
           title: 'Payment received',
           subtitle: 'Activating your Bansify Plus membership',
         };
-    content = <PaidReturnView orderId={params.get('order') || ''} onActivated={handlePaidActivated} />;
+    content = (
+      <PaidReturnView
+        orderId={params.get('order') || ''}
+        isFree={isFree}
+        alreadyActive={isAlready}
+        onActivated={handlePaidActivated}
+      />
+    );
   }
 
   return (

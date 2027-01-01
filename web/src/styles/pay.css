@@ -1020,6 +1020,97 @@ a.tile-card:hover .tile-arrow {
   font-weight: 600;
 }
 
+.tier-free-tag {
+  color: var(--bansify-success);
+  font-weight: 700;
+}
+
+[data-theme="dark"] .tier-free-tag {
+  color: #6EE7A0;
+}
+
+.price-strike {
+  font-size: 0.72em;
+  font-weight: 500;
+  color: var(--bansify-on-surface-variant);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+  opacity: 0.82;
+  margin-right: 4px;
+}
+
+.price-free {
+  color: var(--bansify-success);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+[data-theme="dark"] .price-free {
+  color: #6EE7A0;
+}
+
+.checkout-free-inline {
+  margin-left: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--bansify-success);
+}
+
+[data-theme="dark"] .checkout-free-inline {
+  color: #6EE7A0;
+}
+
+.offer-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 20px 22px;
+  border-radius: 26px;
+  background: var(--bansify-card-mint);
+  color: var(--bansify-on-card-mint);
+  border: 1.5px solid rgba(26, 127, 66, 0.28);
+  margin-bottom: 18px;
+}
+
+[data-theme="dark"] .offer-banner {
+  background: rgba(26, 127, 66, 0.16);
+  color: #E8F8EE;
+  border-color: rgba(110, 231, 160, 0.32);
+}
+
+.offer-banner p {
+  color: inherit;
+  opacity: 0.88;
+  font-size: 13.5px;
+  line-height: 1.5;
+  max-width: 60ch;
+}
+
+.offer-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: var(--bansify-success);
+  color: #FFFFFF;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .offer-banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .offer-banner .primary-btn {
+    width: 100%;
+  }
+}
+
 .checkout-bar {
   margin-top: 14px;
   display: flex;
