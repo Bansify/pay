@@ -47,6 +47,7 @@ export interface BansifyUser {
 export interface BansifySession {
   authenticated: boolean;
   user: BansifyUser | null;
+  authuser?: number;
 }
 
 export interface RazorpayCheckoutPayload {
@@ -61,15 +62,26 @@ export interface RazorpayCheckoutPayload {
   priceId?: string;
 }
 
-export interface CheckoutApiResponse {
+export interface ProductsApiResponse {
+  products?: ProductItem[];
   provider?: string;
+  freeOffer?: boolean;
+  freeOfferMaxMonths?: number;
+}
+
+export interface CheckoutApiResponse {
+  ok?: boolean;
+  provider?: string;
+  freeOffer?: boolean;
+  alreadyActive?: boolean;
+  alreadyPaid?: boolean;
   checkout?: RazorpayCheckoutPayload;
   checkoutUrl?: string;
   order?: { id: string };
   error?: string;
 }
 
-export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing';
+export type NavKey = 'home' | 'plans' | 'account' | 'benefits' | 'billing' | 'settings' | 'search';
 
 export type SealTone = 'blue' | 'purple' | 'mint' | 'peach' | 'cyan' | 'rose' | 'primary' | 'surface';
 
@@ -81,6 +93,22 @@ export interface PageHeaderConfig {
 }
 
 export type PreviewCompareMode = 'both' | 'free' | 'plus';
+
+export type ThemeMode = 'dark' | 'light' | 'system';
+export type AccentColor = 'indigo' | 'blue' | 'emerald' | 'rose';
+export type SealShape = 'seal' | 'squircle' | 'circle';
+export type IconStyle = 'outlined' | 'filled';
+export type MotionMode = 'full' | 'reduced';
+export type TextSize = 'default' | 'large';
+
+export interface AppPreferences {
+  theme: ThemeMode;
+  accent: AccentColor;
+  sealShape: SealShape;
+  iconStyle: IconStyle;
+  motion: MotionMode;
+  textSize: TextSize;
+}
 
 declare global {
   interface Window {

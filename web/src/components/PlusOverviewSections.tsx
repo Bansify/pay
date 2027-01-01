@@ -78,7 +78,7 @@ export function WhereItWorksSection() {
   );
 }
 
-export function CompareTableSection() {
+export function CompareTableSection({ freeOffer = false }: { freeOffer?: boolean }) {
   return (
     <>
       <div className="section-bar">
@@ -118,7 +118,14 @@ export function CompareTableSection() {
           <span className="compare-feature">Billing &amp; renewal</span>
           <span className="compare-free">Free forever</span>
           <span className="compare-plus">
-            <span className="material-symbols-outlined" aria-hidden="true">check_circle</span> From ₹20.75/mo (annual)
+            <span className="material-symbols-outlined" aria-hidden="true">check_circle</span>{' '}
+            {freeOffer ? (
+              <span>
+                <del className="price-strike">₹29/mo</del> FREE right now
+              </span>
+            ) : (
+              'From ₹20.75/mo (annual)'
+            )}
           </span>
         </div>
       </div>
@@ -126,7 +133,7 @@ export function CompareTableSection() {
   );
 }
 
-export function HowItWorksSection() {
+export function HowItWorksSection({ freeOffer = false }: { freeOffer?: boolean }) {
   return (
     <>
       <div className="section-bar">
@@ -139,12 +146,20 @@ export function HowItWorksSection() {
         <div className="step-card">
           <span className="step-num">01</span>
           <h3>Pick a duration</h3>
-          <p>Choose 1 month (₹29), 3 months (₹79), or 12 months (₹249). Every option unlocks the full Plus bundle.</p>
+          <p>
+            {freeOffer
+              ? 'Pick 1 month (₹29) or 3 months (₹79) - both are FREE right now. The 12-month plan will launch with paid checkout.'
+              : 'Choose 1 month (₹29), 3 months (₹79), or 12 months (₹249). Every option unlocks the full Plus bundle.'}
+          </p>
         </div>
         <div className="step-card">
           <span className="step-num">02</span>
-          <h3>Pay securely</h3>
-          <p>Complete payment with UPI, cards or netbanking on Razorpay. Bansify never stores your card details.</p>
+          <h3>{freeOffer ? 'Activate in 1 tap' : 'Pay securely'}</h3>
+          <p>
+            {freeOffer
+              ? 'No card, UPI or test checkout required right now. Your membership turns on immediately at ₹0.'
+              : 'Complete payment with UPI, cards or netbanking on Razorpay. Bansify never stores your card details.'}
+          </p>
         </div>
         <div className="step-card">
           <span className="step-num">03</span>

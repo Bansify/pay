@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import type { BansifySession, PaymentItem, SubscriptionItem } from '../types';
 import { api, describeEntitlement, money, when } from '../lib/format';
 import { SignInPanel, StatePanel } from '../components/StatePanel';
 
-export function AccountView({ session }: { session: BansifySession }) {
+export function AccountView({
+  session,
+  hasPlus = false,
+  hasVerifiedBadge = false,
+  freeOffer = false,
+}: {
+  session: BansifySession;
+  hasPlus?: boolean;
+  hasVerifiedBadge?: boolean;
+  freeOffer?: boolean;
+}) {
   const [status, setStatus] = useState<'loading' | 'auth' | 'error' | 'ready'>('loading');
   const [subs, setSubs] = useState<SubscriptionItem[]>([]);
   const [entitlements, setEntitlements] = useState<Array<[string, unknown]>>([]);
@@ -41,12 +51,59 @@ export function AccountView({ session }: { session: BansifySession }) {
   }
   if (status === 'error') return <div className="notice error">Could not load your account. Please try again.</div>;
 
+  const user = session.user;
+  const displayName = user
+    ? [user.first_name, user.last_name].filter(Boolean).join(' ') || user.name || user.username || 'Bansify Account'
+    : 'Bansify Account';
+  const email = user ? (user.email || user.username || '') : '';
+  const initial = (displayName || email || 'B').trim().slice(0, 1).toUpperCase() || 'B';
+  const rawAvatar = user ? (user.avatar_url || user.avatar || user.picture || '') : '';
+  const avatarUrl = typeof rawAvatar === 'string' && /^https:\/\//i.test(rawAvatar) ? rawAvatar : '';
+  const showPlusRing = hasPlus || hasVerifiedBadge;
+
   return (
     <>
-      {session.user && (
-        <p className="muted" style={{ marginBottom: 14 }}>
-          Signed in as {session.user.email || session.user.username || ''}
-        </p>
+      {user && (
+        <div className="panel" style={{ marginBottom: 18 }}>
+          <div className="list-row" style={{ padding: '4px 0', border: 0 }}>
+            <div className="list-row-left" style={{ gap: 14 }}>
+              <span
+                className={`profile-avatar-wrap ${showPlusRing ? 'has-plus-ring' : ''}`}
+                style={{ width: 52, height: 52, '--ring-gap-bg': 'var(--bansify-surface-container)' } as CSSProperties}
+              >
+                <span
+                  className={`profile-avatar-ring ${showPlusRing ? 'plus-ring' : ''}`}
+                  aria-hidden="true"
+                />
+                <span className="profile-avatar-circle" style={{ width: 42, height: 42, fontSize: 16 }} aria-hidden="true">
+                  {avatarUrl ? (
+                    <img src={avatarUrl} alt={displayName} referrerPolicy="no-referrer" />
+                  ) : (
+                    initial
+                  )}
+                </span>
+              </span>
+              <div>
+                <div className="profile-name-row">
+                  <span className="list-row-title" style={{ fontSize: 16, fontWeight: 700 }}>{displayName}</span>
+                  {hasVerifiedBadge && (
+                    <span
+                      className="material-symbols-outlined verified-tick"
+                      title="Verified Bansify account"
+                      aria-label="Verified"
+                    >
+                      verified
+                    </span>
+                  )}
+                </div>
+                <div className="list-row-meta">
+                  {email}{showPlusRing ? ' · Bansify Plus' : ''}
+                </div>
+              </div>
+            </div>
+            {showPlusRing && <span className="status-text ok">Plus</span>}
+          </div>
+        </div>
       )}
       <div className="section-bar">
         <div>
@@ -80,8 +137,12 @@ export function AccountView({ session }: { session: BansifySession }) {
           icon="subscriptions"
           tone="purple"
           title="No active membership yet"
-          description="Join Bansify Plus starting at ₹29/month to unlock Verified badge, +100 GB Drive storage and Plus across all apps."
-          action={<a className="primary-btn" href="#/plans">View Bansify Plus</a>}
+          description={
+            freeOffer
+              ? 'Bansify Plus is FREE for everyone right now. Activate instantly to unlock Verified badge, +100 GB Drive storage and Plus across all apps.'
+              : 'Join Bansify Plus starting at ₹29/month to unlock Verified badge, +100 GB Drive storage and Plus across all apps.'
+          }
+          action={<a className="primary-btn" href="#/plans">{freeOffer ? 'Claim Free · ₹0' : 'View Bansify Plus'}</a>}
         />
       )}
 
@@ -192,7 +253,7 @@ export function BenefitsView({ session }: { session: BansifySession }) {
   );
 }
 
-export function BillingView({ session }: { session: BansifySession }) {
+export function BillingView({ session, freeOffer = false }: { session: BansifySession; freeOffer?: boolean }) {
   const [status, setStatus] = useState<'loading' | 'auth' | 'ready'>('loading');
   const [payments, setPayments] = useState<PaymentItem[]>([]);
 
@@ -218,13 +279,15 @@ export function BillingView({ session }: { session: BansifySession }) {
       <section className="featured-card">
         <div className="featured-body">
           <div className="featured-top">
-            <span className="seal seal-cyan seal-sm" aria-hidden="true">
-              <span className="material-symbols-outlined">credit_card</span>
+            <span className={`seal ${freeOffer ? 'seal-mint' : 'seal-cyan'} seal-sm`} aria-hidden="true">
+              <span className="material-symbols-outlined">{freeOffer ? 'auto_awesome' : 'credit_card'}</span>
             </span>
-            <h2>Saved payment methods</h2>
+            <h2>{freeOffer ? 'Free launch offer active' : 'Saved payment methods'}</h2>
           </div>
           <p>
-            UPI, cards and netbanking are handled securely by Razorpay at checkout. No card details are stored on Bansify servers.
+            {freeOffer
+              ? 'Payments are not live yet, so Bansify Plus is completely FREE right now (₹0). No card, UPI or test payment is collected. Paid billing via Razorpay will return later.'
+              : 'UPI, cards and netbanking are handled securely by Razorpay at checkout. No card details are stored on Bansify servers.'}
           </p>
         </div>
         <a className="tonal-btn" href="#/plans">Bansify Plus</a>

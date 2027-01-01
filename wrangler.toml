@@ -2,6 +2,10 @@ name = "pay"
 main = "src/index.ts"
 compatibility_date = "2025-11-01"
 
+# Worker Previews: Workers Builds runs `npx wrangler preview` for PR branches.
+# Keep empty so unreviewed branch builds never inherit production D1 or secrets.
+previews = {}
+
 # Bansify Pay: one Worker for the catalog, entitlements and (later) Razorpay webhooks.
 routes = [
   { pattern = "pay.bansify.com/api/*", zone_name = "bansify.com" }
@@ -16,6 +20,9 @@ database_id = "83e2f480-33a9-4e76-825f-9f6096c1dd1c"
 ENVIRONMENT = "production"
 AUTH_HUB_URL = "https://api.bansify.com"
 APP_DOMAIN = "bansify.com"
+# Free launch offer mode: users claim Bansify Plus for ₹0 without Razorpay test mode.
+# Change to "razorpay" (or remove this line) when live Razorpay keys are ready.
+PROVIDER = "free"
 # Secrets (set in the dashboard, never here):
 #   PAY_INTERNAL_TOKEN   service token for server-to-server entitlement reads
 #   RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET / RAZORPAY_WEBHOOK_SECRET

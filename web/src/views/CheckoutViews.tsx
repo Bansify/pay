@@ -50,10 +50,21 @@ export function CheckoutView({
       if (!result.ok) {
         const code = result.body?.error || '';
         const message =
-          code === 'provider_not_configured' || code === 'provider_disabled' || code === 'provider_unavailable'
-            ? 'Payments are not switched on yet. No money was taken.'
-            : 'Checkout is not available right now. No payment was taken.';
+          code === 'plan_not_in_free_offer'
+            ? 'The 12-month plan is not part of the free offer yet. Please pick 1 or 3 months.'
+            : code === 'provider_not_configured' || code === 'provider_disabled' || code === 'provider_unavailable'
+              ? 'Payments are not switched on yet. No money was taken.'
+              : 'Checkout is not available right now. No payment was taken.';
         setPhase({ kind: 'error', message });
+        return;
+      }
+
+      if (result.body.provider === 'free' && result.body.ok) {
+        const orderId = result.body.order?.id || '';
+        const q = new URLSearchParams({ free: '1' });
+        if (orderId) q.set('order', orderId);
+        if (result.body.alreadyActive) q.set('already', '1');
+        onNavigate(`#/paid?${q.toString()}`);
         return;
       }
 
@@ -142,7 +153,7 @@ export function CheckoutView({
     </a>
   );
 
-  if (phase.kind === 'starting') return <div className="notice">Starting checkout…</div>;
+  if (phase.kind === 'starting') return <div className="notice">Activating your Bansify Plus…</div>;
   if (phase.kind === 'verifying') return <div className="notice">Verifying your payment…</div>;
   if (phase.kind === 'auth') {
     return (
@@ -275,9 +286,13 @@ export function PayTestView({ params }: { params: URLSearchParams }) {
 
 export function PaidReturnView({
   orderId,
+  isFree = false,
+  alreadyActive = false,
   onActivated,
 }: {
   orderId: string;
+  isFree?: boolean;
+  alreadyActive?: boolean;
   onActivated: () => void;
 }) {
   const [phase, setPhase] = useState<'polling' | 'active' | 'delayed'>('polling');
@@ -333,9 +348,21 @@ export function PaidReturnView({
   if (phase === 'active' && activeSub) {
     return (
       <div className="panel">
-        <h3>{activeSub.productName || 'Bansify Plus'} is active</h3>
+        <h3>
+          {activeSub.productName || 'Bansify Plus'} is active
+          {isFree ? ' (Free launch offer)' : ''}
+        </h3>
         <p className="muted">
-          {activeSub.currentPeriodEnd ? `Access until ${when(activeSub.currentPeriodEnd)}` : 'Your plan is active.'}
+          {alreadyActive
+            ? 'Your Bansify Plus membership was already active - no duplicate order was created.'
+            : isFree
+              ? 'Activated at ₹0 during our free launch offer - no card or UPI was charged.'
+              : activeSub.currentPeriodEnd
+                ? `Access until ${when(activeSub.currentPeriodEnd)}`
+                : 'Your plan is active.'}
+          {!alreadyActive && isFree && activeSub.currentPeriodEnd
+            ? ` Access until ${when(activeSub.currentPeriodEnd)}.`
+            : ''}
         </p>
         {entitlements.length > 0 && (
           <div style={{ marginTop: 14 }}>

@@ -5,13 +5,15 @@ interface AppShellProps {
   activeNav: NavKey;
   header: PageHeaderConfig;
   session: BansifySession;
-  theme: 'dark' | 'light';
+  hasPlus: boolean;
+  hasVerifiedBadge: boolean;
   widgetReady: boolean;
   drawerOpen: boolean;
-  onToggleTheme: () => void;
   onOpenMenu: () => void;
   onToggleDrawer: () => void;
   onCloseDrawer: () => void;
+  onToggleSearch: () => void;
+  onToggleSettings: () => void;
   children: React.ReactNode;
 }
 
@@ -21,19 +23,22 @@ const NAV_ITEMS: Array<{ key: NavKey; href: string; icon: string; label: string 
   { key: 'account', href: '#/account', icon: 'subscriptions', label: 'Subscriptions' },
   { key: 'benefits', href: '#/benefits', icon: 'verified', label: 'Unlocked benefits' },
   { key: 'billing', href: '#/billing', icon: 'receipt_long', label: 'Billing & invoices' },
+  { key: 'settings', href: '#/settings', icon: 'settings', label: 'Settings' },
 ];
 
 export function AppShell({
   activeNav,
   header,
   session,
-  theme,
+  hasPlus,
+  hasVerifiedBadge,
   widgetReady,
   drawerOpen,
-  onToggleTheme,
   onOpenMenu,
   onToggleDrawer,
   onCloseDrawer,
+  onToggleSearch,
+  onToggleSettings,
   children,
 }: AppShellProps) {
   const widgetHostRef = useRef<HTMLDivElement | null>(null);
@@ -45,13 +50,20 @@ export function AppShell({
       host.innerHTML = '';
       return;
     }
-    if (!host.querySelector('bansify-account-menu')) {
-      const el = document.createElement('bansify-account-menu');
+    let el = host.querySelector('bansify-account-menu') as (HTMLElement & {
+      setEntitlements?: (ent: { hasPlus: boolean; hasVerifiedBadge: boolean }) => void;
+    }) | null;
+    if (!el) {
+      el = document.createElement('bansify-account-menu');
       el.setAttribute('size', '40');
       el.setAttribute('auto-sso', '');
+      el.setAttribute('hide-trigger-ring', '');
       host.appendChild(el);
     }
-  }, [widgetReady]);
+    if (session.authenticated && typeof el.setEntitlements === 'function') {
+      el.setEntitlements({ hasPlus, hasVerifiedBadge });
+    }
+  }, [widgetReady, session.authenticated, hasPlus, hasVerifiedBadge]);
 
   const user = session.user;
   const fullName = user
@@ -59,7 +71,17 @@ export function AppShell({
     : 'Bansify Account';
   const emailText = user ? (user.email || user.username || 'Signed in') : 'Sign in to manage plans';
   const initial = (fullName || emailText || 'B').trim().slice(0, 1).toUpperCase() || 'B';
-  const hideFallbackAvatar = widgetReady || Boolean(session.user);
+  const rawAvatar = user ? (user.avatar_url || user.avatar || user.picture || '') : '';
+  const avatarUrl = typeof rawAvatar === 'string' && /^https:\/\//i.test(rawAvatar) ? rawAvatar : '';
+  const hideFallbackAvatar = widgetReady;
+  const showPlusRing = hasPlus || hasVerifiedBadge;
+  const showWidgetRing = session.authenticated && showPlusRing;
+
+  const avatarContent = avatarUrl ? (
+    <img src={avatarUrl} alt={fullName} referrerPolicy="no-referrer" />
+  ) : (
+    initial
+  );
 
   return (
     <>
@@ -107,26 +129,34 @@ export function AppShell({
           <div className="drawer-footer">
             <div className="profile-card">
               <a className="profile-link" href="#/account" id="drawer-profile-link" onClick={onCloseDrawer}>
-                <span className="seal seal-primary seal-sm" id="drawer-avatar" aria-hidden="true">
-                  {initial}
+                <span
+                  className={`profile-avatar-wrap ${showPlusRing ? 'has-plus-ring' : ''}`}
+                  id="drawer-avatar-wrap"
+                >
+                  <span
+                    className={`profile-avatar-ring ${showPlusRing ? 'plus-ring' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span className="profile-avatar-circle" id="drawer-avatar" aria-hidden="true">
+                    {avatarContent}
+                  </span>
                 </span>
                 <span className="profile-meta">
-                  <span className="profile-name" id="drawer-name">{fullName}</span>
+                  <span className="profile-name-row">
+                    <span className="profile-name" id="drawer-name">{fullName}</span>
+                    {hasVerifiedBadge && (
+                      <span
+                        className="material-symbols-outlined verified-tick verified-tick-sm"
+                        title="Verified Bansify account"
+                        aria-label="Verified"
+                      >
+                        verified
+                      </span>
+                    )}
+                  </span>
                   <span className="profile-email" id="drawer-email">{emailText}</span>
                 </span>
               </a>
-              <button
-                type="button"
-                className="icon-circle theme-toggle"
-                id="theme-toggle"
-                aria-label="Switch color theme"
-                title="Switch theme"
-                onClick={onToggleTheme}
-              >
-                <span className="material-symbols-outlined" id="theme-icon">
-                  {theme === 'dark' ? 'light_mode' : 'dark_mode'}
-                </span>
-              </button>
             </div>
           </div>
         </aside>
@@ -137,7 +167,7 @@ export function AppShell({
               <div className="topbar-left">
                 <button
                   type="button"
-                  className="seal seal-surface seal-sm menu-trigger"
+                  className="seal seal-blue seal-sm menu-trigger"
                   id="menu-open"
                   aria-label="Open navigation menu"
                   aria-controls="drawer"
@@ -149,27 +179,56 @@ export function AppShell({
                 <a className="topbar-brand" href="#/">
                   <span className="topbar-name">Bansify Pay</span>
                 </a>
+                <span className="topbar-desktop-context" aria-hidden="true">{header.title}</span>
               </div>
               <div className="topbar-right">
-                <a
-                  className="icon-circle topbar-action"
-                  href="#/billing"
-                  aria-label="Billing and invoices"
-                  title="Billing & invoices"
-                >
-                  <span className="material-symbols-outlined">receipt_long</span>
-                </a>
+                <div className="topbar-actions-group" role="group" aria-label="Quick actions">
+                  <button
+                    type="button"
+                    className={`topbar-group-btn ${activeNav === 'search' ? 'is-active' : ''}`}
+                    id="topbar-search"
+                    aria-label={activeNav === 'search' ? 'Close search' : 'Search Bansify Pay'}
+                    aria-pressed={activeNav === 'search'}
+                    title={activeNav === 'search' ? 'Close search (Ctrl+K)' : 'Search (Ctrl+K)'}
+                    onClick={onToggleSearch}
+                  >
+                    <span className="material-symbols-outlined">search</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`topbar-group-btn ${activeNav === 'settings' ? 'is-active' : ''}`}
+                    id="topbar-settings"
+                    aria-label={activeNav === 'settings' ? 'Close settings' : 'Settings'}
+                    aria-pressed={activeNav === 'settings'}
+                    title={activeNav === 'settings' ? 'Close settings' : 'Settings'}
+                    onClick={onToggleSettings}
+                  >
+                    <span className="material-symbols-outlined">settings</span>
+                  </button>
+                </div>
                 {!hideFallbackAvatar && (
                   <a
-                    className="seal seal-primary seal-sm avatar-trigger"
+                    className={`profile-avatar-wrap topbar-avatar-link ${showPlusRing ? 'has-plus-ring' : ''}`}
                     id="account-fallback"
                     href="#/account"
                     aria-label="Your account"
                   >
-                    {initial}
+                    <span
+                      className={`profile-avatar-ring ${showPlusRing ? 'plus-ring' : ''}`}
+                      aria-hidden="true"
+                    />
+                    <span className="profile-avatar-circle" aria-hidden="true">
+                      {avatarContent}
+                    </span>
                   </a>
                 )}
-                <div ref={widgetHostRef} style={{ display: widgetReady ? 'inline-flex' : 'none', alignItems: 'center' }} />
+                <div
+                  className={`widget-avatar-host ${showWidgetRing ? 'has-plus-ring' : ''}`}
+                  style={{ display: widgetReady ? 'inline-flex' : 'none' }}
+                >
+                  {showWidgetRing && <span className="plus-ring" aria-hidden="true" />}
+                  <div ref={widgetHostRef} className="widget-avatar-inner" />
+                </div>
               </div>
             </div>
           </header>
