@@ -66,6 +66,7 @@ export interface ProductsApiResponse {
   products?: ProductItem[];
   provider?: string;
   freeOffer?: boolean;
+  freeOfferMaxMonths?: number;
 }
 
 export interface CheckoutApiResponse {

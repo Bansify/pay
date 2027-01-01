@@ -148,7 +148,7 @@ export function HowItWorksSection({ freeOffer = false }: { freeOffer?: boolean }
           <h3>Pick a duration</h3>
           <p>
             {freeOffer
-              ? 'Choose 1 month (₹29), 3 months (₹79), or 12 months (₹249) - all crossed out to FREE during our launch offer.'
+              ? 'Pick 1 month (₹29) or 3 months (₹79) - both are FREE right now. The 12-month plan will launch with paid checkout.'
               : 'Choose 1 month (₹29), 3 months (₹79), or 12 months (₹249). Every option unlocks the full Plus bundle.'}
           </p>
         </div>

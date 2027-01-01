@@ -1029,6 +1029,30 @@ a.tile-card:hover .tile-arrow {
   color: #6EE7A0;
 }
 
+.tier-unavailable-tag {
+  color: var(--bansify-on-surface-variant);
+  font-weight: 600;
+}
+
+.tier-card.is-unavailable {
+  opacity: 0.64;
+  cursor: not-allowed;
+  border: 1.5px dashed var(--hairline);
+}
+
+.tier-card.is-unavailable:hover {
+  border-color: var(--hairline);
+}
+
+.price-muted {
+  color: var(--bansify-on-surface-variant);
+}
+
+.offer-footnote {
+  margin: 12px 4px 0;
+  font-size: 13px;
+}
+
 .price-strike {
   font-size: 0.72em;
   font-weight: 500;

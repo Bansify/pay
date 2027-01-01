@@ -63,16 +63,28 @@ test('products and health advertise free launch offer mode', async () => {
   const catalog = await (await request('/api/v1/products')).json();
   assert.equal(catalog.provider, 'free');
   assert.equal(catalog.freeOffer, true);
+  assert.equal(catalog.freeOfferMaxMonths, 3);
   assert.ok(catalog.products.length >= 1);
 });
 
-test('free checkout requires auth and disables mock pay', async () => {
+test('free checkout requires auth, blocks 12-month plan, and disables mock pay', async () => {
   const unauth = await request('/api/v1/checkout', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ priceId: 'price_plus_12m' }),
+    body: JSON.stringify({ priceId: 'price_plus_3m' }),
   });
   assert.equal(unauth.status, 401);
+
+  const annual = await request('/api/v1/checkout', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer valid-user-token' },
+    body: JSON.stringify({ priceId: 'price_plus_12m' }),
+  });
+  assert.equal(annual.status, 403);
+  assert.equal((await annual.json()).error, 'plan_not_in_free_offer');
+
+  const ordersCount = (await db.prepare('SELECT COUNT(*) AS n FROM orders WHERE user_id = ?').bind('u_free_1').first()).n;
+  assert.equal(ordersCount, 0);
 
   const mock = await request('/api/v1/mock/pay', {
     method: 'POST',
@@ -82,11 +94,11 @@ test('free checkout requires auth and disables mock pay', async () => {
   assert.equal(mock.status, 403);
 });
 
-test('free checkout grants ₹0 Bansify Plus once and prevents duplicate stacking', async () => {
+test('free checkout grants ₹0 Bansify Plus (3 months) once and prevents duplicate stacking', async () => {
   const firstRes = await request('/api/v1/checkout', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer valid-user-token' },
-    body: JSON.stringify({ priceId: 'price_plus_12m' }),
+    body: JSON.stringify({ priceId: 'price_plus_3m' }),
   });
   assert.equal(firstRes.status, 200);
   const first = await firstRes.json();
@@ -106,7 +118,7 @@ test('free checkout grants ₹0 Bansify Plus once and prevents duplicate stackin
   const secondRes = await request('/api/v1/checkout', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer valid-user-token' },
-    body: JSON.stringify({ priceId: 'price_plus_12m' }),
+    body: JSON.stringify({ priceId: 'price_plus_3m' }),
   });
   assert.equal(secondRes.status, 200);
   const second = await secondRes.json();

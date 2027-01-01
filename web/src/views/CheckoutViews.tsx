@@ -50,9 +50,11 @@ export function CheckoutView({
       if (!result.ok) {
         const code = result.body?.error || '';
         const message =
-          code === 'provider_not_configured' || code === 'provider_disabled' || code === 'provider_unavailable'
-            ? 'Payments are not switched on yet. No money was taken.'
-            : 'Checkout is not available right now. No payment was taken.';
+          code === 'plan_not_in_free_offer'
+            ? 'The 12-month plan is not part of the free offer yet. Please pick 1 or 3 months.'
+            : code === 'provider_not_configured' || code === 'provider_disabled' || code === 'provider_unavailable'
+              ? 'Payments are not switched on yet. No money was taken.'
+              : 'Checkout is not available right now. No payment was taken.';
         setPhase({ kind: 'error', message });
         return;
       }

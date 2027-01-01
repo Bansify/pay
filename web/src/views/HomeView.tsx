@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BansifySession, ProductItem, ProductsApiResponse, SubscriptionItem } from '../types';
-import { api, getSortedPlusPrices, when } from '../lib/format';
+import { api, getSortedPlusPrices, monthsOf, when } from '../lib/format';
 import { PlanPicker } from '../components/PlanPicker';
 import { LiveProfilePreview } from '../components/LiveProfilePreview';
 import {
@@ -22,6 +22,7 @@ export function HomeView({ mode, session, onNavigate, onFreeOfferDetected }: Hom
   const [error, setError] = useState('');
   const [plusProduct, setPlusProduct] = useState<ProductItem | null>(null);
   const [freeOffer, setFreeOffer] = useState(false);
+  const [freeOfferMaxMonths, setFreeOfferMaxMonths] = useState(3);
   const [selectedPriceId, setSelectedPriceId] = useState<string | null>(null);
   const [activeSubs, setActiveSubs] = useState<SubscriptionItem[]>([]);
 
@@ -42,13 +43,22 @@ export function HomeView({ mode, session, onNavigate, onFreeOfferDetected }: Hom
       }
       const list = catalog.body.products || [];
       const isFree = Boolean(catalog.body.freeOffer);
+      const maxFreeMonths = Number(catalog.body.freeOfferMaxMonths || 3);
       setFreeOffer(isFree);
+      setFreeOfferMaxMonths(maxFreeMonths);
       onFreeOfferDetected?.(isFree);
       const plus = list.find(p => p.code === 'bansify_plus') || list[0] || null;
       setPlusProduct(plus);
       const sorted = getSortedPlusPrices(plus);
+      const eligible = isFree
+        ? sorted.filter(p => {
+            const m = monthsOf(p.interval, p.intervalCount);
+            return m > 0 && m <= maxFreeMonths;
+          })
+        : sorted;
+      const defaultPrice = (eligible[eligible.length - 1] || sorted[0])?.id || null;
       setSelectedPriceId(prev =>
-        prev && sorted.some(p => p.id === prev) ? prev : sorted[sorted.length - 1]?.id || null
+        prev && eligible.some(p => p.id === prev) ? prev : defaultPrice
       );
 
       const now = Date.now();
@@ -88,7 +98,7 @@ export function HomeView({ mode, session, onNavigate, onFreeOfferDetected }: Hom
               <span className="offer-badge">₹0 Launch Offer</span>
             </div>
             <p>
-              Paid checkout is not live yet, so Bansify Plus is completely <strong>FREE</strong> for everyone right now - no card, no UPI, and no test payment needed. Pick any duration below and activate instantly.
+              Paid checkout is not live yet, so <strong>1-month and 3-month</strong> Bansify Plus plans are completely <strong>FREE</strong> right now - no card, no UPI, and no test payment needed. Pick a plan below and activate instantly.
             </p>
           </div>
           <a
@@ -130,7 +140,7 @@ export function HomeView({ mode, session, onNavigate, onFreeOfferDetected }: Hom
           <h2>{freeOffer ? 'Claim your free Bansify Plus duration' : 'Choose your Bansify Plus duration'}</h2>
           <p className="muted">
             {freeOffer
-              ? 'All charges are waived during early launch - tap any duration below to unlock the full ecosystem bundle at ₹0.'
+              ? 'Try 1 month or 3 months free during early launch - the 12-month plan will open with paid checkout.'
               : 'Tap any option below - all durations include the full ecosystem bundle.'}
           </p>
         </div>
@@ -141,6 +151,7 @@ export function HomeView({ mode, session, onNavigate, onFreeOfferDetected }: Hom
         selectedPriceId={selectedPriceId}
         activeProductCodes={activeProductCodes}
         freeOffer={freeOffer}
+        freeOfferMaxMonths={freeOfferMaxMonths}
         onSelectPrice={setSelectedPriceId}
         onStartCheckout={priceId => onNavigate(`#/checkout?price=${encodeURIComponent(priceId)}`)}
         onManageAccount={() => onNavigate('#/account')}
