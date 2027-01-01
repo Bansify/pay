@@ -174,7 +174,7 @@ export function SearchView({ onNavigate, onClose, freeOffer = false }: SearchVie
           if (item.id === 'plans-plus') return { ...item, subtitle: 'FREE for everyone during early launch' };
           if (item.id === 'plan-1m') return { ...item, title: '1 Month - FREE (was ₹29)', subtitle: 'Early launch offer · No payment required' };
           if (item.id === 'plan-3m') return { ...item, title: '3 Months - FREE (was ₹79)', subtitle: 'Early launch offer · No payment required' };
-          if (item.id === 'plan-12m') return { ...item, title: '12 Months - FREE (was ₹249)', subtitle: 'Best value · Free launch offer · No card or UPI' };
+          if (item.id === 'plan-12m') return { ...item, title: '12 Months - ₹249 (Not in free offer)', subtitle: 'Coming soon - launches with paid checkout' };
           if (item.id === 'account-billing') return { ...item, subtitle: 'Free launch offer status and receipts' };
           return item;
         })

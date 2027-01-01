@@ -32,6 +32,14 @@ export interface Env {
 }
 
 const RAZORPAY_API = 'https://api.razorpay.com/v1';
+const FREE_OFFER_MAX_MONTHS = 3;
+
+function durationMonths(interval: string, intervalCount = 1): number {
+  const count = Math.max(1, Math.trunc(Number(intervalCount) || 1));
+  if (interval === 'year') return count * 12;
+  if (interval === 'month') return count;
+  return 0;
+}
 
 function corsHeaders(request?: Request): Record<string, string> {
   const base: Record<string, string> = {
@@ -299,7 +307,18 @@ async function handleProducts(env: Env, request: Request): Promise<Response> {
     });
   }
   const provider = providerOf(env);
-  return json({ products: [...products.values()], provider, freeOffer: provider === 'free' }, 200, {}, request);
+  const freeOffer = provider === 'free';
+  return json(
+    {
+      products: [...products.values()],
+      provider,
+      freeOffer,
+      ...(freeOffer ? { freeOfferMaxMonths: FREE_OFFER_MAX_MONTHS } : {}),
+    },
+    200,
+    {},
+    request,
+  );
 }
 
 interface PriceRow {
@@ -692,6 +711,19 @@ export default {
         const id = orderId();
 
         if (provider === 'free') {
+          const months = durationMonths(price.interval, price.interval_count ?? 1);
+          if (months <= 0 || months > FREE_OFFER_MAX_MONTHS) {
+            return json(
+              {
+                error: 'plan_not_in_free_offer',
+                message: 'This plan is not part of the free launch offer yet. Please choose 1 or 3 months.',
+              },
+              403,
+              {},
+              request,
+            );
+          }
+
           const freePrice: PriceRow = { ...price, amount_paise: 0 };
           const active = await env.DB.prepare(
             `SELECT id, current_period_end FROM subscriptions
